@@ -1,0 +1,10 @@
+{
+  "name": "R Kaiwa app",
+  "description": "Personal mobile-first Japanese learning workspace for Listening, Speaking, Shadowing, Vocabulary, and AI Kaiwa.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

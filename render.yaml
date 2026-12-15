@@ -1,0 +1,51 @@
+# Production service template only. No database or bucket is provisioned here.
+# Auto-deploy is disabled; creating/syncing a Blueprint is not a deployment approval.
+services:
+  - type: web
+    name: nihongo-studio
+    runtime: node
+    plan: starter
+    buildCommand: bun install --frozen-lockfile && bun run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEPLOYMENT_ENV
+        value: production
+      - key: DATABASE_TARGET
+        value: production
+      - key: DATABASE_EXPECTED_HOST
+        sync: false
+      - key: R2_TARGET
+        value: production
+      - key: R2_EXPECTED_BUCKET_NAME
+        sync: false
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: BUN_VERSION
+        value: "1.4.5"
+      - key: PG_SSL_MODE
+        value: verify-full
+      - key: PG_POOL_MAX
+        value: "5"
+      - key: AUTH_SESSION_TTL_HOURS
+        value: "168"
+      - key: MEDIA_TEMP_TTL_HOURS
+        value: "24"
+      - key: R2_REGION
+        value: auto
+      # Secret values are entered in the hosting dashboard, never committed here.
+      - key: DATABASE_URL
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

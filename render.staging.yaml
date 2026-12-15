@@ -1,0 +1,51 @@
+# Disposable staging service only. Use an isolated database and private staging R2 bucket.
+# Free instances sleep and have ephemeral filesystems; never store durable data here.
+# GEMINI_API_KEY is intentionally omitted; add it as a provider secret only if AI features are authorized.
+services:
+  - type: web
+    name: nihongo-studio-staging
+    runtime: node
+    plan: free
+    buildCommand: bun install --frozen-lockfile && bun run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: BUN_VERSION
+        value: "1.4.5"
+      - key: DEPLOYMENT_ENV
+        value: staging
+      - key: DATABASE_TARGET
+        value: staging
+      - key: DATABASE_EXPECTED_HOST
+        sync: false
+      - key: R2_TARGET
+        value: staging
+      - key: R2_EXPECTED_BUCKET_NAME
+        sync: false
+      - key: PG_SSL_MODE
+        value: verify-full
+      - key: PG_POOL_MAX
+        value: "5"
+      - key: AUTH_SESSION_TTL_HOURS
+        value: "168"
+      - key: MEDIA_TEMP_TTL_HOURS
+        value: "24"
+      - key: R2_REGION
+        value: auto
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_CA_CERT
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        sync: false

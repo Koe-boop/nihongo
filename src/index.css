@@ -1,0 +1,64 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --ns-bg: #F5F8FF;
+    --ns-surface: #FFFFFF;
+    --ns-primary: #2563EB;
+    --ns-secondary: #0EA5E9;
+    --ns-text: #172033;
+    --ns-text-muted: #64748B;
+    --ns-success: #16A34A;
+    --ns-accent: #8B5CF6;
+  }
+
+  .dark {
+    --ns-bg: #080E1E;
+    --ns-surface: #0F172A;
+    --ns-primary: #3B82F6;
+    --ns-secondary: #38BDF8;
+    --ns-text: #F1F5F9;
+    --ns-text-muted: #94A3B8;
+  }
+
+  html {
+    font-family: "Plus Jakarta Sans", "Noto Sans JP", "Noto Sans Myanmar", system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--ns-bg);
+    color: var(--ns-text);
+    overflow-x: hidden;
+  }
+}
+
+.font-jp {
+  font-family: "Noto Sans JP", "Plus Jakarta Sans", sans-serif;
+}
+
+.font-mm {
+  font-family: "Noto Sans Myanmar", "Plus Jakarta Sans", sans-serif;
+}
+
+.font-mono-tabular {
+  font-family: "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

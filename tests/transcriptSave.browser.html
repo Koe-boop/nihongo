@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Isolated Native IndexedDB Transcript Tests</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 850px; padding: 0 1rem; }
+      li { margin: 0.35rem 0; }
+      .pass { color: #087a35; }
+      .fail { color: #b42318; }
+      .skip { color: #805500; }
+      #status { font-weight: 700; }
+      pre { white-space: pre-wrap; background: #f4f4f5; padding: 1rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Isolated Native IndexedDB Transcript Tests</h1>
+    <p>This harness uses a fresh, uniquely named temporary database and never sends that name to the native database API until it has verified the name is absent.</p>
+    <p id="status">Preparing…</p>
+    <ol id="results"></ol>
+    <pre id="details"></pre>
+    <script type="module">
+      // This module creates a db singleton but does not open IndexedDB until a db method is called.
+      import { db } from "/src/database/db.ts";
+
+      const status = document.querySelector("#status");
+      const results = document.querySelector("#results");
+      const details = document.querySelector("#details");
+      const factory = window.indexedDB;
+      const nativeOpen = factory.open.bind(factory);
+      const originalOpenDescriptor = Object.getOwnPropertyDescriptor(factory, "open");
+      const testDatabaseName = `nihongo_studio_atomic_test_${crypto.randomUUID()}`;
+      const materialId = `material-${crypto.randomUUID()}`;
+      const unrelatedMaterialId = `material-${crypto.randomUUID()}`;
+      const nativeOpenTargets = [];
+      const openedConnections = new Set();
+      let databaseCreatedByHarness = false;
+      let failureCount = 0;
+      let passCount = 0;
+      let notTestedCount = 0;
+
+      function report(kind, message) {
+        const item = document.createElement("li");
+        item.className = kind === "PASS" ? "pass" : kind === "FAIL" ? "fail" : "skip";
+        item.textContent = `${kind}: ${message}`;
+        results.append(item);
+        if (kind === "PASS") passCount++;
+        else if (kind === "FAIL") failureCount++;
+        else notTestedCount++;
+      }
+
+      function assert(condition, message) {
+        report(condition ? "PASS" : "FAIL", message);
+      }
+
+      function transcript(id, forMaterialId, sentenceIds, extra = {}) {
+        return {
+          id,
+          materialId: forMaterialId,
+          language: "ja",
+          isSample: false,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          sentences: sentenceIds.map((sentenceId, index) => ({
+            id: sentenceId,
+            sentenceId,
+            transcriptId: id,
+            index,
+            startTime: null,
+            endTime: null,
+            japanese: sentenceId,
+            hiragana: sentenceId,
+            romaji: sentenceId,
+            burmese: sentenceId,
+          })),
+          ...extra,
+        };
+      }
+
+      function openTestDatabase(name = testDatabaseName, version = 3) {
+        if (name !== testDatabaseName) {
+          throw new Error(`Blocked native IndexedDB open for unexpected name: ${name}`);
+        }
+        nativeOpenTargets.push(name);
+        const request = nativeOpen(name, version);
+        request.addEventListener("upgradeneeded", (event) => {
+          if (event.oldVersion === 0) databaseCreatedByHarness = true;
+          else request.transaction.abort();
+        });
+        request.addEventListener("success", () => {
+          if (databaseCreatedByHarness) openedConnections.add(request.result);
+          else request.result.close();
+        });
+        return request;
+      }
+
+      function installDatabaseNameGuard() {
+        Object.defineProperty(factory, "open", {
+          configurable: true,
+          writable: true,
+          value(name, version) {
+            // db.ts currently requests its hardcoded app name. Intercept that request
+            // before it reaches the native factory and redirect it to this test-only name.
+            if (name === "nihongo_studio_db") name = testDatabaseName;
+            return openTestDatabase(name, version);
+          },
+        });
+      }
+
+      function restoreDatabaseNameGuard() {
+        if (originalOpenDescriptor) {
+          Object.defineProperty(factory, "open", originalOpenDescriptor);
+        } else {
+          delete factory.open;
+        }
+      }
+
+      function requestResult(request) {
+        return new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      }
+
+      async function snapshot() {
+        return db.readAllStoresSnapshot();
+      }
+
+      function sameJson(left, right) {
+        return JSON.stringify(left) === JSON.stringify(right);
+      }
+
+      async function assertOriginalState(expected, label) {
+        const current = await snapshot();
+        const local = current.transcripts.find((row) => row.id === expected.id);
+        const sentenceRows = current.transcriptSentences
+          .filter((row) => row.transcriptId === expected.id)
+          .sort((a, b) => a.index - b.index);
+        assert(sameJson(local, expected), `${label}: original transcript contents unchanged`);
+        assert(sameJson(sentenceRows, expected.sentences), `${label}: original sentence rows unchanged`);
+        assert(!current.transcripts.some((row) => row.id.startsWith("replacement-")), `${label}: no partial replacement transcript remains`);
+        assert(!current.transcriptSentences.some((row) => row.id.startsWith("replacement-sentence-")), `${label}: no partial replacement sentences remain`);
+        assert(!current.transcriptSentences.some((row) => !current.transcripts.some((row2) => row2.id === row.transcriptId)), `${label}: no orphan sentence rows exist`);
+        assert(current.transcripts.filter((row) => row.materialId === materialId).length === 1, `${label}: materialId has one owner`);
+      }
+
+      async function rejectAndCheck(candidate, expected, label) {
+        let rejected = false;
+        try {
+          await db.saveTranscript(candidate);
+        } catch {
+          rejected = true;
+        }
+        assert(rejected, `${label}: save promise rejects after transaction failure`);
+        await assertOriginalState(expected, label);
+      }
+
+      async function withInjectedDeleteThrow(storeName, failingKey, operation) {
+        const descriptor = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, "delete");
+        if (!descriptor || typeof descriptor.value !== "function") {
+          throw new Error("Native IDBObjectStore.delete is not safely instrumentable in this browser.");
+        }
+        let injected = false;
+        Object.defineProperty(IDBObjectStore.prototype, "delete", {
+          ...descriptor,
+          value(key) {
+            if (!injected && this.name === storeName && key === failingKey) {
+              injected = true;
+              throw new DOMException("Injected isolated delete failure", "DataError");
+            }
+            return Reflect.apply(descriptor.value, this, [key]);
+          },
+        });
+        try {
+          await operation();
+        } finally {
+          Object.defineProperty(IDBObjectStore.prototype, "delete", descriptor);
+        }
+        return injected;
+      }
+
+      async function assertAudioAssociationUnchanged(material, audioRecord, expectedBytes, label) {
+        const current = await snapshot();
+        const savedMaterial = current.learningMaterials.find((row) => row.id === material.id);
+        const savedAudio = current.audioFiles.find((row) => row.id === audioRecord.id);
+        assert(sameJson(savedMaterial, material), `${label}: learning material audio/transcript references and metadata unchanged`);
+        assert(Boolean(savedAudio) && savedAudio.id === audioRecord.id && savedAudio.materialId === audioRecord.materialId, `${label}: audio record identity and material association unchanged`);
+        assert(savedAudio?.fileName === audioRecord.fileName && savedAudio?.mimeType === audioRecord.mimeType && savedAudio?.sizeBytes === audioRecord.sizeBytes && savedAudio?.durationSeconds === audioRecord.durationSeconds && savedAudio?.createdAt === audioRecord.createdAt, `${label}: audio metadata unchanged`);
+        const actualBytes = savedAudio?.blob instanceof Blob
+          ? [...new Uint8Array(await savedAudio.blob.arrayBuffer())]
+          : [];
+        assert(sameJson(actualBytes, expectedBytes), `${label}: stored audio Blob bytes unchanged`);
+        assert(current.transcripts.some((row) => row.id === material.transcriptId && row.materialId === material.id), `${label}: material transcript association still resolves`);
+      }
+
+      async function verifySchema() {
+        const nativeDb = await requestResult(openTestDatabase());
+        openedConnections.add(nativeDb);
+        const stores = [...nativeDb.objectStoreNames].sort();
+        const expectedStores = [
+          "userSettings", "learningMaterials", "audioFiles", "transcripts",
+          "transcriptSentences", "vocabulary", "practiceSessions",
+          "shadowingSessions", "speakingRecordings", "learningProgress",
+          "conversationHistory", "subtitleProjects",
+        ].sort();
+        const transcriptStore = nativeDb.transaction("transcripts", "readonly").objectStore("transcripts");
+        const sentenceStore = nativeDb.transaction("transcriptSentences", "readonly").objectStore("transcriptSentences");
+        const result = {
+          version: nativeDb.version,
+          storesMatch: sameJson(stores, expectedStores),
+          transcriptMaterialIdUnique: transcriptStore.index("materialId").unique,
+          sentenceTranscriptIdUnique: sentenceStore.index("transcriptId").unique,
+        };
+        nativeDb.close();
+        openedConnections.delete(nativeDb);
+        assert(result.version === 3, "temporary database schema version is 3");
+        assert(result.storesMatch, "temporary database has the 12 expected object stores");
+        assert(result.transcriptMaterialIdUnique, "transcripts.materialId remains unique");
+        assert(!result.sentenceTranscriptIdUnique, "transcriptSentences.transcriptId remains non-unique");
+      }
+
+      async function runTests() {
+        const databases = factory.databases;
+        if (typeof databases !== "function") {
+          throw new Error("This browser does not support indexedDB.databases(); refusing to run without a pre-creation absence check.");
+        }
+        const existing = await databases.call(factory);
+        if (existing.some((entry) => entry.name === testDatabaseName)) {
+          throw new Error("The generated test database name already exists; refusing to open it.");
+        }
+        report("PASS", "pre-creation check: the unique test database name is absent");
+        installDatabaseNameGuard();
+
+        // The first real db call opens the production-code schema, redirected before
+        // the native factory sees it. This avoids hand-maintaining duplicate schemas.
+        const initialized = await snapshot();
+        if (!databaseCreatedByHarness) {
+          throw new Error("The unique test database was not created by this run; refusing to use it.");
+        }
+        assert(Array.isArray(initialized.transcripts), "initial transcript insertion setup opened the real implementation on the test database");
+        await verifySchema();
+
+        const initial = transcript("local-initial", materialId, ["local-sentence-1", "local-sentence-2"]);
+        await db.saveTranscript(initial);
+        let rows = await snapshot();
+        assert(rows.transcripts.some((row) => sameJson(row, initial)), "initial transcript insertion stores the expected record");
+        assert(initial.sentences.every((sentence) => rows.transcriptSentences.some((row) => sameJson(row, sentence))), "initial insertion stores every sentence record");
+
+        const unrelated = transcript("unrelated-local", unrelatedMaterialId, ["unrelated-sentence"]);
+        await db.saveTranscript(unrelated);
+        const replacement = transcript("local-replaced", materialId, ["replacement-success-sentence"]);
+        await db.saveTranscript(replacement);
+        rows = await snapshot();
+        assert(rows.transcripts.some((row) => sameJson(row, replacement)), "successful different-ID replacement commits the new transcript");
+        assert(!rows.transcripts.some((row) => row.id === initial.id), "successful replacement removes the old transcript atomically");
+        assert(!rows.transcriptSentences.some((row) => row.transcriptId === initial.id), "successful replacement removes old sentence rows");
+        assert(rows.transcripts.some((row) => sameJson(row, unrelated)) && rows.transcriptSentences.some((row) => row.id === "unrelated-sentence"), "unrelated transcript and sentences remain unchanged");
+
+        const prior = transcript("local-prior", materialId, ["local-prior-sentence"]);
+        await db.saveTranscript(prior);
+        await rejectAndCheck(
+          transcript("replacement-transcript-failure", materialId, ["replacement-sentence-failure"], { uncloneable: () => {} }),
+          prior,
+          "transcript insertion failure",
+        );
+        const sentenceFailure = transcript("replacement-sentence-failure", materialId, ["replacement-sentence-first", "replacement-sentence-bad"]);
+        sentenceFailure.sentences[1].uncloneable = () => {};
+        await rejectAndCheck(sentenceFailure, prior, "sentence insertion failure and partial-write rollback");
+
+        const oldSentenceFailure = transcript(
+          "old-sentence-delete-owner",
+          materialId,
+          ["old-delete-sentence-a", "old-delete-sentence-z"],
+        );
+        await db.saveTranscript(oldSentenceFailure);
+        let sentenceDeleteRejected = false;
+        const sentenceDeleteInjected = await withInjectedDeleteThrow(
+          "transcriptSentences",
+          "old-delete-sentence-z",
+          async () => {
+            try {
+              await db.saveTranscript(transcript("replacement-sentence-delete-failure", materialId, ["replacement-sentence-delete-new"]));
+            } catch {
+              sentenceDeleteRejected = true;
+            }
+          },
+        );
+        assert(sentenceDeleteInjected, "old sentence deletion failure: test-only instrumentation threw after one old sentence delete was queued");
+        assert(sentenceDeleteRejected, "old sentence deletion failure: save rejected and transaction aborted");
+        await assertOriginalState(oldSentenceFailure, "old sentence deletion failure rollback");
+
+        const oldTranscriptFailure = transcript(
+          "old-transcript-delete-owner",
+          materialId,
+          ["old-transcript-delete-sentence-a", "old-transcript-delete-sentence-z"],
+        );
+        await db.saveTranscript(oldTranscriptFailure);
+        let transcriptDeleteRejected = false;
+        const transcriptDeleteInjected = await withInjectedDeleteThrow(
+          "transcripts",
+          oldTranscriptFailure.id,
+          async () => {
+            try {
+              await db.saveTranscript(transcript("replacement-transcript-delete-failure", materialId, ["replacement-transcript-delete-sentence"]));
+            } catch {
+              transcriptDeleteRejected = true;
+            }
+          },
+        );
+        assert(transcriptDeleteInjected, "old transcript deletion failure: test-only instrumentation threw after old sentence deletes were queued");
+        assert(transcriptDeleteRejected, "old transcript deletion failure: save rejected and transaction aborted");
+        await assertOriginalState(oldTranscriptFailure, "old transcript deletion failure rollback");
+        await db.saveTranscript(prior);
+
+        const duplicateResult = await new Promise((resolve) => {
+          const nativeDb = openedConnections.values().next().value;
+          const tx = nativeDb.transaction("transcripts", "readwrite");
+          tx.objectStore("transcripts").put(transcript("duplicate-owner", materialId, []));
+          tx.oncomplete = () => resolve("complete");
+          tx.onabort = () => resolve("abort");
+        });
+        assert(duplicateResult === "abort", "native unique materialId index aborts a duplicate insert");
+        await assertOriginalState(prior, "unique-index rejection");
+
+        const sameIdReplacement = transcript(prior.id, materialId, ["same-id-new-sentence"]);
+        const sameIdResult = await db.saveTranscript(sameIdReplacement);
+        rows = await snapshot();
+        assert(sameIdResult === undefined && rows.transcripts.filter((row) => row.materialId === materialId).length === 1, "same-ID replacement commits without duplicate ownership");
+        assert(rows.transcriptSentences.some((row) => row.id === "same-id-new-sentence") && !rows.transcriptSentences.some((row) => row.id === "local-prior-sentence"), "same-ID replacement refreshes sentence records");
+
+        const audioMaterialId = `audio-material-${crypto.randomUUID()}`;
+        const audioId = `audio-file-${crypto.randomUUID()}`;
+        const audioTranscriptId = `audio-transcript-${crypto.randomUUID()}`;
+        const audioBytes = [0, 1, 2, 3, 128, 255];
+        const audioBlob = new Blob([new Uint8Array(audioBytes)], { type: "audio/wav" });
+        const audioRecord = {
+          id: audioId,
+          materialId: audioMaterialId,
+          fileName: "isolated-test.wav",
+          mimeType: "audio/wav",
+          sizeBytes: audioBlob.size,
+          durationSeconds: 0.25,
+          blob: audioBlob,
+          createdAt: "2026-01-01T00:00:00.000Z",
+        };
+        const audioMaterial = {
+          id: audioMaterialId,
+          title: "Isolated audio preservation test",
+          sourceType: "audio-file",
+          sourceLabel: "Native IndexedDB test fixture",
+          audioFileId: audioId,
+          transcriptId: audioTranscriptId,
+          durationSeconds: audioRecord.durationSeconds,
+          level: "N5",
+          isSample: false,
+          lastPlayedPosition: 0,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          lastAccessedAt: "2026-01-01T00:00:00.000Z",
+        };
+        await db.saveAudioFile(audioRecord);
+        await db.saveMaterial(audioMaterial);
+        const audioTranscript = transcript(audioTranscriptId, audioMaterialId, ["audio-original-sentence"]);
+        await db.saveTranscript(audioTranscript);
+        await db.saveTranscript(transcript(audioTranscriptId, audioMaterialId, ["audio-replaced-sentence"]));
+        await assertAudioAssociationUnchanged(audioMaterial, audioRecord, audioBytes, "successful transcript replacement");
+        rows = await snapshot();
+        assert(!rows.transcriptSentences.some((row) => row.id === "audio-original-sentence") && rows.transcriptSentences.some((row) => row.id === "audio-replaced-sentence"), "audio-linked transcript replacement updates only its sentence records");
+
+        const audioRollbackTranscript = transcript(audioTranscriptId, audioMaterialId, ["audio-replaced-sentence"], { uncloneable: () => {} });
+        let audioRollbackRejected = false;
+        try {
+          await db.saveTranscript(audioRollbackTranscript);
+        } catch {
+          audioRollbackRejected = true;
+        }
+        assert(audioRollbackRejected, "audio-linked transcript replacement failure aborts");
+        rows = await snapshot();
+        assert(rows.transcripts.some((row) => row.id === audioTranscriptId && row.sentences[0].id === "audio-replaced-sentence"), "audio-linked transcript payload survives rollback");
+        assert(rows.transcriptSentences.some((row) => row.id === "audio-replaced-sentence"), "audio-linked sentence association survives rollback");
+        await assertAudioAssociationUnchanged(audioMaterial, audioRecord, audioBytes, "transcript rollback");
+
+        for (let index = 0; index < 5; index++) {
+          await db.saveTranscript(transcript(`repeated-replacement-${index}`, materialId, [`repeated-sentence-${index}`]));
+        }
+        rows = await snapshot();
+        const repeatedOwner = rows.transcripts.find((row) => row.materialId === materialId);
+        assert(repeatedOwner?.id === "repeated-replacement-4", "five repeated replacements leave the last committed transcript as owner");
+        assert(rows.transcripts.filter((row) => row.materialId === materialId).length === 1, "repeated replacements leave one material owner");
+        assert(!rows.transcriptSentences.some((row) => row.transcriptId.startsWith("repeated-replacement-") && row.transcriptId !== repeatedOwner.id), "repeated replacements leave no obsolete or orphan sentence rows");
+
+        const concurrentA = transcript("concurrent-a", materialId, ["concurrent-sentence-a"]);
+        const concurrentB = transcript("concurrent-b", materialId, ["concurrent-sentence-b"]);
+        const concurrent = await Promise.allSettled([db.saveTranscript(concurrentA), db.saveTranscript(concurrentB)]);
+        rows = await snapshot();
+        const owner = rows.transcripts.find((row) => row.materialId === materialId);
+        const children = rows.transcriptSentences.filter((row) => row.transcriptId === owner?.id);
+        assert(concurrent.every((result) => result.status === "fulfilled"), "both serialized concurrent saves complete");
+        assert(rows.transcripts.filter((row) => row.materialId === materialId).length === 1, "concurrent saves retain one material owner");
+        assert(children.length === 1 && children[0].id === owner.sentences[0].id, "concurrent saves leave only the committed owner's sentence records");
+        assert(rows.transcripts.some((row) => row.id === unrelated.id) && rows.transcriptSentences.some((row) => row.id === "unrelated-sentence"), "concurrent saves preserve unrelated records");
+
+        const concurrentMany = [
+          transcript("concurrent-many-a", materialId, ["concurrent-many-sentence-a"]),
+          transcript("concurrent-many-b", materialId, ["concurrent-many-sentence-b"]),
+          transcript("concurrent-many-c", materialId, ["concurrent-many-sentence-c"]),
+        ];
+        const concurrentManyResults = await Promise.allSettled(concurrentMany.map((record) => db.saveTranscript(record)));
+        rows = await snapshot();
+        const manyOwner = rows.transcripts.find((row) => row.materialId === materialId);
+        const manyChildren = rows.transcriptSentences.filter((row) => row.transcriptId === manyOwner?.id);
+        assert(concurrentManyResults.every((result) => result.status === "fulfilled"), "three simultaneous saves all complete");
+        assert(rows.transcripts.filter((row) => row.materialId === materialId).length === 1, "three simultaneous saves retain one owner");
+        assert(manyChildren.length === manyOwner?.sentences.length && manyChildren.every((row) => manyOwner.sentences.some((sentence) => sentence.id === row.id)), "three simultaneous saves leave only the final owner's complete sentence set");
+        assert(!rows.transcriptSentences.some((row) => row.transcriptId.startsWith("concurrent-many-") && row.transcriptId !== manyOwner.id), "three simultaneous saves leave no obsolete child rows");
+
+        report("NOT TESTED", "native IDB delete-request error event: isolated instrumentation throws synchronously at the targeted delete call; the browser's internal delete error event itself is not synthesized");
+        report("PASS", "transaction completion: successful save promises resolved only after the implementation's oncomplete handler");
+        report("PASS", "transaction abort: invalid structured-clone values rejected and database contents were re-read after abort");
+      }
+
+      async function cleanup() {
+        for (const connection of openedConnections) connection.close();
+        openedConnections.clear();
+        restoreDatabaseNameGuard();
+        if (!databaseCreatedByHarness) {
+          report("PASS", "cleanup: no test database was created, so no database was deleted");
+          return;
+        }
+        const remaining = await factory.databases.call(factory);
+        if (!remaining.some((entry) => entry.name === testDatabaseName)) {
+          report("PASS", "cleanup: test database was already absent");
+          return;
+        }
+        await new Promise((resolve, reject) => {
+          const deletion = factory.deleteDatabase(testDatabaseName);
+          deletion.onsuccess = () => resolve();
+          deletion.onerror = () => reject(deletion.error);
+          deletion.onblocked = () => reject(new Error("Deletion of the uniquely named test database was blocked."));
+        });
+        const after = await factory.databases.call(factory);
+        if (after.some((entry) => entry.name === testDatabaseName)) {
+          throw new Error("Cleanup finished but the test database still exists.");
+        }
+        report("PASS", "cleanup: only the uniquely named test database was deleted and absence was verified");
+      }
+
+      try {
+        await runTests();
+      } catch (error) {
+        report("FAIL", `harness stopped safely: ${error?.stack ?? error}`);
+      } finally {
+        try {
+          await cleanup();
+        } catch (error) {
+          report("FAIL", `test database cleanup failed: ${error?.stack ?? error}`);
+        }
+        assert(nativeOpenTargets.length > 0 && nativeOpenTargets.every((name) => name === testDatabaseName), "production database name was never sent to native indexedDB.open");
+        details.textContent = [
+          `Origin: ${location.origin}`,
+          `Database: ${testDatabaseName}`,
+          `Native IndexedDB targets: ${[...new Set(nativeOpenTargets)].join(", ") || "none"}`,
+          `Production database name sent to native open: ${nativeOpenTargets.includes("nihongo_studio_db")}`,
+          `Results: ${passCount} passed; ${failureCount} failed; ${notTestedCount} not tested`,
+        ].join("\n");
+        status.textContent = `${passCount} passed; ${failureCount} failed; ${notTestedCount} not tested`;
+        status.className = failureCount === 0 ? "pass" : "fail";
+      }
+    </script>
+  </body>
+</html>

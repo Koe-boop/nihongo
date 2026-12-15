@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Isolated Native IndexedDB Material Deletion Tests</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 900px; padding: 0 1rem; }
+    li { margin: .35rem 0; } .pass { color: #087a35; } .fail { color: #b42318; }
+    #status { font-weight: 700; } pre { white-space: pre-wrap; background: #f4f4f5; padding: 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Isolated Native IndexedDB Material Deletion Tests</h1>
+  <p>This page uses actual browser IndexedDB with a fresh, temporary database. The production database name is intercepted before it reaches the native IndexedDB API.</p>
+  <p id="status">Preparing…</p>
+  <ol id="results"></ol>
+  <pre id="details"></pre>
+  <script type="module">
+    import { db } from "/src/database/db.ts";
+
+    const status = document.querySelector("#status");
+    const results = document.querySelector("#results");
+    const details = document.querySelector("#details");
+    const factory = indexedDB;
+    const nativeOpen = factory.open.bind(factory);
+    const originalOpenDescriptor = Object.getOwnPropertyDescriptor(factory, "open");
+    const testName = `nihongo_studio_material_delete_test_${crypto.randomUUID()}`;
+    const openTargets = [];
+    const connections = new Set();
+    let created = false;
+    let passes = 0;
+    let failures = 0;
+    let cleaned = false;
+
+    function report(ok, message) {
+      const item = document.createElement("li");
+      item.className = ok ? "pass" : "fail";
+      item.textContent = `${ok ? "PASS" : "FAIL"}: ${message}`;
+      results.append(item);
+      if (ok) passes++; else failures++;
+    }
+    function assert(condition, message) { report(Boolean(condition), message); }
+    function equal(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+    function requestResult(request) {
+      return new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+    function openIsolated(name = testName, version = 3) {
+      if (name !== testName) throw new Error(`Blocked unexpected IndexedDB name: ${name}`);
+      openTargets.push(name);
+      const request = nativeOpen(name, version);
+      request.addEventListener("upgradeneeded", (event) => {
+        if (event.oldVersion === 0) created = true;
+        else request.transaction.abort();
+      });
+      request.addEventListener("success", () => {
+        if (created) connections.add(request.result);
+        else request.result.close();
+      });
+      return request;
+    }
+    function installNameGuard() {
+      Object.defineProperty(factory, "open", {
+        configurable: true, writable: true,
+        value(name, version) {
+          if (name === "nihongo_studio_db") name = testName;
+          return openIsolated(name, version);
+        },
+      });
+    }
+    function restoreNameGuard() {
+      if (originalOpenDescriptor) Object.defineProperty(factory, "open", originalOpenDescriptor);
+      else delete factory.open;
+    }
+    const iso = (prefix) => `${prefix}-${crypto.randomUUID()}`;
+    function makeMaterial(id, audioFileId, transcriptId, extra = {}) {
+      return {
+        id, title: id, sourceType: "audio-file", sourceLabel: "isolated test",
+        audioFileId, transcriptId, durationSeconds: 3, level: "N5", isSample: false,
+        lastPlayedPosition: 0, createdAt: "2026-01-01T00:00:00.000Z",
+        lastAccessedAt: "2026-01-01T00:00:00.000Z", ...extra,
+      };
+    }
+    function makeAudio(id, materialId) {
+      const bytes = [0, 4, 16, 32, 64];
+      return {
+        record: {
+          id, materialId, fileName: `${id}.wav`, mimeType: "audio/wav",
+          sizeBytes: bytes.length, durationSeconds: 3, blob: new Blob([new Uint8Array(bytes)], { type: "audio/wav" }),
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+        bytes,
+      };
+    }
+    function makeTranscript(id, materialId, sentenceIds) {
+      const sentences = sentenceIds.map((sentenceId, index) => ({
+        id: sentenceId, sentenceId, transcriptId: id, index, startTime: null, endTime: null,
+        japanese: `日${index}`, hiragana: `ひ${index}`, romaji: `hi${index}`, burmese: `မြန်မာ${index}`,
+      }));
+      return { id, materialId, language: "ja", isSample: false, sentences, createdAt: "2026-01-01T00:00:00.000Z" };
+    }
+    async function snapshot() { return db.readAllStoresSnapshot(); }
+    async function seed({ material, audio, transcript }) {
+      if (audio) await db.saveAudioFile(audio);
+      if (transcript) await db.saveTranscript(transcript);
+      if (material) await db.saveMaterial(material);
+    }
+    function verifyNoOrphans(data, label) {
+      const transcriptIds = new Set(data.transcripts.map((row) => row.id));
+      assert(data.transcriptSentences.every((row) => transcriptIds.has(row.transcriptId)), `${label}: no orphan transcript sentences`);
+    }
+    async function runDeletionFault(storeName, key, label, expected) {
+      const descriptor = Object.getOwnPropertyDescriptor(IDBObjectStore.prototype, "delete");
+      let injected = false;
+      Object.defineProperty(IDBObjectStore.prototype, "delete", {
+        ...descriptor,
+        value(value) {
+          if (!injected && this.name === storeName && value === key) {
+            injected = true;
+            throw new DOMException(`Isolated ${label} fault`, "DataError");
+          }
+          return Reflect.apply(descriptor.value, this, [value]);
+        },
+      });
+      let rejected = false;
+      try { await db.deleteMaterial(expected.material.id); }
+      catch { rejected = true; }
+      finally { Object.defineProperty(IDBObjectStore.prototype, "delete", descriptor); }
+      assert(injected, `${label}: isolated native method fault was reached`);
+      assert(rejected, `${label}: deleteMaterial rejected`);
+      const data = await snapshot();
+      assert(equal(data.learningMaterials.find((row) => row.id === expected.material.id), expected.material), `${label}: original material preserved`);
+      assert(equal(data.audioFiles.find((row) => row.id === expected.audio.record.id), expected.audio.record), `${label}: original audio record preserved`);
+      assert(equal(data.transcripts.find((row) => row.id === expected.transcript.id), expected.transcript), `${label}: original transcript preserved`);
+      const sentences = data.transcriptSentences.filter((row) => row.transcriptId === expected.transcript.id).sort((a, b) => a.index - b.index);
+      assert(equal(sentences, expected.transcript.sentences), `${label}: all original transcript sentences preserved`);
+      verifyNoOrphans(data, label);
+      assert(data.learningMaterials.some((row) => row.id === expected.unrelated.id), `${label}: unrelated material preserved`);
+      assert(data.audioFiles.some((row) => row.id === expected.unrelatedAudio.id), `${label}: unrelated audio preserved`);
+    }
+    async function cleanup() {
+      restoreNameGuard();
+      for (const connection of connections) connection.close();
+      connections.clear();
+      const request = factory.deleteDatabase(testName);
+      await new Promise((resolve, reject) => {
+        request.onsuccess = resolve;
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error("Test database deletion was blocked by an open connection."));
+      });
+      const remaining = await factory.databases();
+      cleaned = !remaining.some((entry) => entry.name === testName);
+      if (!cleaned) throw new Error("Temporary database still exists after cleanup.");
+      report(true, `cleanup: closed connections and deleted only ${testName}; absence verified`);
+    }
+
+    async function run() {
+      if (typeof factory.databases !== "function") throw new Error("indexedDB.databases() unavailable; refusing to create a database without an absence check.");
+      if ((await factory.databases()).some((entry) => entry.name === testName)) throw new Error("Generated test database name already exists; refusing to open it.");
+      report(true, "isolation: uniquely named test database absent before creation");
+      installNameGuard();
+      await snapshot(); // initializes the real db.ts schema on the redirected test DB
+      if (!created || openTargets.some((name) => name !== testName)) throw new Error("Could not prove exclusive creation of the isolated test database.");
+      const native = await requestResult(openIsolated());
+      const expectedStores = ["userSettings", "learningMaterials", "audioFiles", "transcripts", "transcriptSentences", "vocabulary", "practiceSessions", "shadowingSessions", "speakingRecordings", "learningProgress", "conversationHistory", "subtitleProjects"].sort();
+      const stores = [...native.objectStoreNames].sort();
+      const tx = native.transaction(["transcripts", "transcriptSentences", "learningMaterials", "audioFiles"], "readonly");
+      const indexes = {
+        materialIdUnique: tx.objectStore("transcripts").index("materialId").unique,
+        sentenceTranscriptIdUnique: tx.objectStore("transcriptSentences").index("transcriptId").unique,
+        audioMaterialIdUnique: tx.objectStore("audioFiles").index("materialId").unique,
+      };
+      native.close(); connections.delete(native);
+      assert(native.version === 3, "database version is 3");
+      assert(equal(stores, expectedStores), "all 12 expected object stores exist");
+      assert(indexes.materialIdUnique, "transcripts.materialId unique index is preserved");
+      assert(!indexes.sentenceTranscriptIdUnique && !indexes.audioMaterialIdUnique, "sentence and audio material indexes remain non-unique");
+
+      // Success and idempotence.
+      {
+        const id = iso("success"), aid = iso("audio"), tid = iso("transcript");
+        const audio = makeAudio(aid, id), transcript = makeTranscript(tid, id, [iso("sentence")]);
+        const material = makeMaterial(id, aid, tid, { serverMediaKey: `isolated/${id}` });
+        const unrelated = makeMaterial(iso("unrelated"), undefined, undefined);
+        const unrelatedAudio = makeAudio(iso("unrelated-audio"), unrelated.id).record;
+        await seed({ material, audio: audio.record, transcript });
+        await db.saveAudioFile(unrelatedAudio); await db.saveMaterial(unrelated);
+        const result = await db.deleteMaterial(id);
+        assert(result.serverMediaKey === `isolated/${id}`, "successful delete returns server media key for post-commit caller cleanup");
+        let data = await snapshot();
+        assert(!data.learningMaterials.some((row) => row.id === id) && !data.audioFiles.some((row) => row.id === aid), "successful deletion removes target material and owned audio");
+        assert(!data.transcripts.some((row) => row.id === tid) && !data.transcriptSentences.some((row) => row.transcriptId === tid), "successful deletion removes associated transcript and sentence rows");
+        assert(data.learningMaterials.some((row) => row.id === unrelated.id) && data.audioFiles.some((row) => row.id === unrelatedAudio.id), "successful deletion preserves unrelated material and audio");
+        verifyNoOrphans(data, "success");
+        const repeated = await db.deleteMaterial(id);
+        data = await snapshot();
+        assert(repeated.serverMediaKey === undefined && data.learningMaterials.some((row) => row.id === unrelated.id), "repeated deletion is safe and preserves unrelated data");
+      }
+
+      // Shared audio ownership remains valid after deleting one referencing material.
+      {
+        const id = iso("shared-target"), survivorId = iso("shared-survivor"), aid = iso("shared-audio"), tid = iso("shared-transcript");
+        const audio = makeAudio(aid, id), target = makeMaterial(id, aid, tid), survivor = makeMaterial(survivorId, aid, undefined);
+        await seed({ material: target, audio: audio.record, transcript: makeTranscript(tid, id, [iso("shared-sentence")]) });
+        await db.saveMaterial(survivor);
+        await db.deleteMaterial(id);
+        const data = await snapshot();
+        assert(data.learningMaterials.some((row) => row.id === survivorId), "shared audio: surviving material remains");
+        assert(data.audioFiles.some((row) => row.id === aid && row.materialId === survivorId), "shared audio: audio record is retained and re-associated");
+      }
+
+      // Throw after earlier delete requests were queued; the readback must be unchanged.
+      const unrelated = makeMaterial(iso("fault-unrelated"), undefined, undefined);
+      const unrelatedAudio = makeAudio(iso("fault-unrelated-audio"), unrelated.id).record;
+      await db.saveMaterial(unrelated); await db.saveAudioFile(unrelatedAudio);
+      for (const storeName of ["audioFiles", "transcriptSentences", "transcripts", "learningMaterials"]) {
+        const id = iso(`fault-${storeName}`), aid = iso(`fault-audio-${storeName}`), tid = iso(`fault-transcript-${storeName}`);
+        const audio = makeAudio(aid, id), transcript = makeTranscript(tid, id, [iso("fault-sentence-a"), iso("fault-sentence-z")]);
+        const material = makeMaterial(id, aid, tid);
+        await seed({ material, audio: audio.record, transcript });
+        await runDeletionFault(storeName, storeName === "transcriptSentences" ? transcript.sentences[1].id : storeName === "transcripts" ? tid : id === "" ? "" : storeName === "audioFiles" ? aid : id,
+          `${storeName} delete fault`, { material, audio, transcript, unrelated, unrelatedAudio });
+      }
+      assert(cleaned === false, "test database remains available until all test content has been inspected");
+    }
+
+    run().catch((error) => {
+      details.textContent += `\n${error?.stack ?? error}`;
+      report(false, `harness execution failed: ${error?.message ?? error}`);
+    }).finally(async () => {
+      try { await cleanup(); }
+      catch (error) { report(false, `cleanup failed: ${error?.stack ?? error}`); }
+      assert(openTargets.length > 0 && openTargets.every((name) => name === testName), "production database name was never opened natively");
+      assert(cleaned, "test database cleanup completed and absence was verified");
+      status.textContent = `${passes} passed; ${failures} failed`;
+      status.className = failures === 0 ? "pass" : "fail";
+      details.textContent += `\nDatabase: ${testName}\nNative open targets: ${openTargets.join(", ")}\nCleanup verified: ${cleaned}`;
+    });
+  </script>
+</body>
+</html>
