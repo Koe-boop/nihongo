@@ -1453,7 +1453,7 @@ async function startServer() {
         const inputList = Array.isArray(req.body?.sentences)
           ? req.body.sentences
           : [];
-        const sanitized = inputList
+        const sanitized: Array<{ id: string; japanese: string }> = inputList
           .filter(
             (item: unknown): item is { id: string; japanese: string } =>
               Boolean(item) &&
@@ -1470,17 +1470,27 @@ async function startServer() {
           return;
         }
 
-        const results: Array<{
+        const resultsById = new Map<string, {
           id: string;
           hiragana: string;
           romaji: string;
           burmese: string;
-        }> = [];
+        }>();
         const CHUNK_SIZE = 35;
+        const MAX_CONCURRENT_BATCHES = 2;
+        const chunks = Array.from(
+          { length: Math.ceil(sanitized.length / CHUNK_SIZE) },
+          (_, index) => sanitized.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE),
+        );
 
-        for (let i = 0; i < sanitized.length; i += CHUNK_SIZE) {
-          const chunk = sanitized.slice(i, i + CHUNK_SIZE);
-          const resp = await ai.models.generateContent({
+        // Run only two batches at once to reduce sequential wait time without
+        // creating an aggressive burst against Gemini quotas.
+        for (let i = 0; i < chunks.length; i += MAX_CONCURRENT_BATCHES) {
+          const batchResults = await Promise.all(chunks
+            .slice(i, i + MAX_CONCURRENT_BATCHES)
+            .map(async (chunk) => {
+              const expectedIds = new Set(chunk.map((sentence) => sentence.id));
+              const resp = await withGeminiRetry(() => ai.models.generateContent({
             model: "gemini-4-hydrogen",
             contents: [
               "For every Japanese sentence below, provide full Hiragana reading, clean Hepburn Romaji, and natural Burmese translation.",
@@ -1504,7 +1514,7 @@ async function startServer() {
                 },
               },
             },
-          });
+          }));
 
           const parsed = JSON.parse((resp.text || "[]").trim()) as Array<{
             id?: string;
@@ -1512,9 +1522,15 @@ async function startServer() {
             romaji?: string;
             burmese?: string;
           }>;
+          const batchMap = new Map<string, {
+            id: string;
+            hiragana: string;
+            romaji: string;
+            burmese: string;
+          }>();
           for (const item of parsed) {
-            if (item.id) {
-              results.push({
+            if (item.id && expectedIds.has(item.id) && !batchMap.has(item.id)) {
+              batchMap.set(item.id, {
                 id: item.id,
                 hiragana: (item.hiragana || "").trim(),
                 romaji: (item.romaji || "").trim(),
@@ -1522,9 +1538,17 @@ async function startServer() {
               });
             }
           }
+          if (batchMap.size !== chunk.length) {
+            throw new Error("Gemini returned an incomplete subtitle translation batch.");
+          }
+          return [...batchMap.values()];
+          }));
+          for (const batch of batchResults) {
+            for (const item of batch) resultsById.set(item.id, item);
+          }
         }
 
-        res.json({ sentences: results });
+        res.json({ sentences: sanitized.map((sentence) => resultsById.get(sentence.id)!) });
       } catch (err) {
         res.status(500).json({ error: getFriendlyGeminiError(err) });
       }

@@ -1,5 +1,6 @@
 import {
   BookmarkPlus,
+  ArrowLeft,
   ExternalLink,
   FileAudio,
   FileText,
@@ -49,6 +50,77 @@ import { LyricsPanel } from './LyricsPanel';
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const JLPT_LEVELS: JLPTLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
+
+interface VideoDetailPlayerProps {
+  material: LearningMaterial;
+  videoId: string;
+  sentences: TranscriptSentence[];
+  duration: number;
+  currentTime: number;
+  playbackRate: number;
+  playerRef: React.RefObject<YouTubePlayerHandle | null>;
+  onBack: () => void;
+  onReady: () => void;
+  onTimeUpdate: (time: number, duration: number, playing: boolean) => void;
+  onPlayStateChange: (playing: boolean) => void;
+  onSeek: (seconds: number) => void;
+  onSentenceClick: (sentence: TranscriptSentence) => void;
+}
+
+function VideoDetailPlayer({
+  material, videoId, sentences, duration, currentTime, playbackRate, playerRef,
+  onBack, onReady, onTimeUpdate, onPlayStateChange, onSeek, onSentenceClick,
+}: VideoDetailPlayerProps) {
+  const rowsRef = useRef(new Map<string, HTMLButtonElement>());
+  const orderedSentences = useMemo(
+    () => [...sentences].sort((a, b) => (a.startTime ?? Number.MAX_SAFE_INTEGER) - (b.startTime ?? Number.MAX_SAFE_INTEGER) || a.index - b.index),
+    [sentences]
+  );
+  const { activeSentenceId } = useMemo(
+    () => findActiveSubtitleSentence(orderedSentences, currentTime, true),
+    [orderedSentences, currentTime]
+  );
+
+  useEffect(() => {
+    if (!activeSentenceId) return;
+    rowsRef.current.get(activeSentenceId)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [activeSentenceId]);
+
+  return (
+    <section className="flex-1 min-h-0 flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-[#0B1120] text-slate-100 shadow-xl">
+      <header className="shrink-0 flex items-center gap-3 border-b border-slate-800 px-3 py-3 sm:px-5">
+        <button type="button" onClick={onBack} aria-label="Back to Listening Studio" className="min-h-11 min-w-11 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 inline-flex items-center justify-center"><ArrowLeft className="w-5 h-5" /></button>
+        <div className="min-w-0"><p className="text-[11px] font-medium text-sky-300">YouTube Listening</p><h1 className="truncate text-sm sm:text-base font-semibold">{material.title}</h1></div>
+      </header>
+      <div className="shrink-0 w-full max-w-4xl mx-auto px-2 py-2 sm:px-5 sm:py-4">
+        <YouTubeSyncPlayer
+          ref={playerRef}
+          videoId={videoId}
+          playbackRate={playbackRate}
+          onReady={onReady}
+          onTimeUpdate={onTimeUpdate}
+          onPlayStateChange={onPlayStateChange}
+          className="!rounded-xl"
+        />
+        {duration > 0 && <div className="px-1 pt-2"><input type="range" aria-label="Video progress" min={0} max={duration} step={0.25} value={Math.min(currentTime, duration)} onChange={(event) => onSeek(Number(event.target.value))} className="w-full accent-sky-400" /><div className="flex justify-between font-mono text-[11px] text-slate-400"><span>{formatTime(currentTime)}</span><span>{formatTime(duration)}</span></div></div>}
+      </div>
+      <div className="shrink-0 flex items-center justify-between border-y border-slate-800 px-4 py-2 sm:px-5">
+        <h2 className="text-sm font-semibold">Transcript</h2><span className="text-xs text-slate-400">{orderedSentences.length} sentences</span>
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 sm:py-4">
+        {orderedSentences.length ? <div className="mx-auto max-w-3xl space-y-2.5">{orderedSentences.map((sentence) => {
+          const active = sentence.id === activeSentenceId;
+          return <button key={sentence.id} ref={(el) => { if (el) rowsRef.current.set(sentence.id, el); else rowsRef.current.delete(sentence.id); }} type="button" onClick={() => onSentenceClick(sentence)} disabled={sentence.startTime === null || !Number.isFinite(sentence.startTime)} className={`block w-full rounded-xl border p-3.5 text-left transition-colors disabled:cursor-default ${active ? 'border-sky-400 bg-sky-400/10 ring-1 ring-sky-400/30' : 'border-slate-800 bg-slate-900/70 hover:border-slate-700'}`}>
+            <div className="mb-2 text-[11px] font-mono text-slate-400">{sentence.startTime !== null ? formatTime(sentence.startTime) : 'Timestamp unavailable'}</div>
+            <p className="font-jp text-base sm:text-lg font-semibold leading-relaxed text-slate-100">{sentence.japanese}</p>
+            {sentence.hiragana && <p className="mt-1 font-jp text-sm leading-relaxed text-sky-300">{sentence.hiragana}</p>}
+            {sentence.burmese && <p className="mt-1.5 font-mm text-sm leading-relaxed text-slate-300">{sentence.burmese}</p>}
+          </button>;
+        })}</div> : <div className="mx-auto max-w-xl rounded-xl border border-slate-800 bg-slate-900/70 p-5 text-center text-sm text-slate-300">{material.transcriptStatus && material.transcriptStatus !== 'completed' ? 'Transcript is being prepared. It will appear here when ready.' : 'No transcript is available for this video yet.'}</div>}
+      </div>
+    </section>
+  );
+}
 
 export function ListeningStudio() {
   const {
@@ -106,6 +178,7 @@ export function ListeningStudio() {
   const [showBurmese, setShowBurmese] = useState(settings.displayLayers.showBurmese);
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(settings.autoAdvanceTranscript);
   const [showMobileLibrary, setShowMobileLibrary] = useState(false);
+  const [detailPlayerOpen, setDetailPlayerOpen] = useState(false);
   const [selectedSentenceId, setSelectedSentenceId] = useState<string | null>(null);
 
   const restoredPositionMaterialRef = useRef<string | null>(null);
@@ -129,6 +202,11 @@ export function ListeningStudio() {
     () => materials.find((m) => m.id === selectedMaterialId) ?? materials[0] ?? null,
     [materials, selectedMaterialId]
   );
+
+  const selectMaterial = useCallback((material: LearningMaterial) => {
+    setSelectedMaterialId(material.id);
+    setDetailPlayerOpen(material.sourceType === 'youtube');
+  }, [setSelectedMaterialId]);
 
   const activeTranscript = useMemo(
     () =>
@@ -385,6 +463,52 @@ export function ListeningStudio() {
 
   const isProcessing = isMaterialProcessing(activeMaterial?.transcriptStatus);
 
+  if (detailPlayerOpen && activeMaterial?.sourceType === 'youtube' && youtubeVideoId) {
+    return (
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#080D18] p-2 sm:p-4 lg:p-6">
+        <VideoDetailPlayer
+          key={activeMaterial.id}
+          material={activeMaterial}
+          videoId={youtubeVideoId}
+          sentences={activeTranscript?.sentences ?? []}
+          duration={duration}
+          currentTime={currentTime}
+          playbackRate={playbackRate}
+          playerRef={ytPlayerRef}
+          onBack={() => setDetailPlayerOpen(false)}
+          onReady={() => {
+            if (restoredPositionMaterialRef.current !== activeMaterial.id) {
+              restoredPositionMaterialRef.current = activeMaterial.id;
+              const resumePos = activeMaterial.lastPlayedPosition || 0;
+              const maxDur = activeMaterial.durationSeconds || 0;
+              if (resumePos > 2 && (maxDur <= 0 || resumePos < maxDur - 2)) {
+                ytPlayerRef.current?.seekTo(resumePos, false);
+                setCurrentTime(resumePos);
+              }
+            }
+          }}
+          onTimeUpdate={(time, playerDuration, playing) => {
+            setCurrentTime(time);
+            setIsPlaying(playing);
+            if (Number.isFinite(playerDuration) && playerDuration > 0) setDuration(playerDuration);
+            if (playing) {
+              listenedAccumulatorRef.current += 0.18;
+              if (listenedAccumulatorRef.current >= 5) {
+                const chunk = Math.floor(listenedAccumulatorRef.current);
+                listenedAccumulatorRef.current -= chunk;
+                void addListeningTime(chunk, activeMaterial.id);
+                void updateMaterialPosition(activeMaterial.id, time);
+              }
+            }
+          }}
+          onPlayStateChange={setIsPlaying}
+          onSeek={seekTo}
+          onSentenceClick={handleSentenceClick}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 sm:gap-3.5 overflow-hidden">
       {/* Compact Header */}
@@ -549,7 +673,7 @@ export function ListeningStudio() {
                     ref={ytPlayerRef}
                     videoId={youtubeVideoId}
                     playbackRate={playbackRate}
-                    className="!aspect-auto h-[116px] sm:h-[168px] lg:h-[185px] xl:h-[210px] [@media(max-height:539px)]:h-[108px]"
+                    className=""
                       onReady={() => {
                         if (restoredPositionMaterialRef.current !== activeMaterial.id) {
                           restoredPositionMaterialRef.current = activeMaterial.id;
@@ -660,6 +784,15 @@ export function ListeningStudio() {
                         ))}
                       </div>
 
+                      {activeMaterial.sourceType === 'youtube' && youtubeVideoId && (
+                        <button
+                          type="button"
+                          onClick={() => setDetailPlayerOpen(true)}
+                          className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border border-sky-400/40 bg-sky-500/10 hover:bg-sky-500/20 text-xs font-semibold text-sky-600 dark:text-sky-300 transition-colors whitespace-nowrap"
+                        >
+                          Transcript Player
+                        </button>
+                      )}
                       {activeMaterial.sourceUrl && (
                         <a
                           href={activeMaterial.sourceUrl}
@@ -920,7 +1053,7 @@ export function ListeningStudio() {
                     >
                       <button
                         type="button"
-                        onClick={() => setSelectedMaterialId(mat.id)}
+                        onClick={() => selectMaterial(mat)}
                         className="flex-1 min-w-0 text-left space-y-0.5"
                       >
                         <p
@@ -1152,7 +1285,7 @@ export function ListeningStudio() {
                       <button
                         type="button"
                         onClick={() => {
-                          setSelectedMaterialId(mat.id);
+                          selectMaterial(mat);
                           setShowMobileLibrary(false);
                         }}
                         className="flex-1 min-w-0 text-left space-y-1"
