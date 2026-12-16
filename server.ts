@@ -17,6 +17,9 @@ import {
   sanitizeUrlForLogging,
 } from "./server/productionConfig.ts";
 import { createAuthRouters } from "./server/auth/authRoutes.ts";
+import { hashSessionToken } from "./server/auth/crypto.ts";
+import { buildContentSecurityPolicyReportOnly } from "./server/securityHeaders.ts";
+import { publicLivenessHandler } from "./server/health.ts";
 import {
   extractSessionCredentials,
   resolveOptionalWebSocketSession,
@@ -52,7 +55,6 @@ import {
   createWebSocketMessageRateGuard,
 } from "./server/publicApiProtection.ts";
 import {
-  getTempStorageHealth,
   handleJobChunk,
   handleJobMerge,
   handleJobPrepare,
@@ -314,11 +316,6 @@ async function startServer() {
     );
   }
 
-  let cachedR2Health: {
-    checkedAt: number;
-    value: Awaited<ReturnType<typeof r2Storage.checkHealth>>;
-  } | null = null;
-
   const authRepo: AuthRepository | null = postgresDb.isConfigured()
     ? new PostgresAuthRepository(postgresDb)
     : !isProduction
@@ -376,6 +373,12 @@ async function startServer() {
     res.setHeader("X-Request-Id", reqId);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    if (isProduction) {
+      res.setHeader(
+        "Content-Security-Policy-Report-Only",
+        buildContentSecurityPolicyReportOnly(),
+      );
+    }
     res.setHeader(
       "Permissions-Policy",
       "camera=(), geolocation=(), payment=(), microphone=(self)",
@@ -459,85 +462,8 @@ async function startServer() {
   app.use("/api/cloud", cloudRouter);
   app.use("/api/sync", syncRouter);
 
-  // Health check endpoint (never exposes secrets, host paths, or internal stack traces)
-  app.get("/api/health", async (req, res) => {
-    const forceRefresh = req.query.refresh === "1";
-    const [storageHealth, postgresHealth] = await Promise.all([
-      getTempStorageHealth(),
-      postgresDb.checkHealth(isProduction),
-    ]);
-
-    const nowMs = Date.now();
-    let r2Health: Awaited<ReturnType<typeof r2Storage.checkHealth>>;
-    if (
-      !forceRefresh &&
-      cachedR2Health &&
-      nowMs - cachedR2Health.checkedAt < 15_000
-    ) {
-      r2Health = cachedR2Health.value;
-    } else {
-      r2Health = await r2Storage.checkHealth(isProduction);
-      cachedR2Health = { checkedAt: nowMs, value: r2Health };
-    }
-
-    const geminiConfigured = Boolean(process.env.GEMINI_API_KEY);
-    const postgresMisconfigured = Boolean(
-      postgresDb.getConfigSummary().configError,
-    );
-    const r2Misconfigured = Boolean(r2Storage.getConfigSummary().configError);
-    const postgresHealthy =
-      !postgresMisconfigured &&
-      (!postgresHealth.configured ||
-        (postgresHealth.connected && postgresHealth.schemaReady));
-    const r2Healthy =
-      !r2Misconfigured &&
-      (!r2Health.configured ||
-        (r2Health.reachable && r2Health.bucketAccessible));
-
-    const healthy = storageHealth.writable && postgresHealthy && r2Healthy;
-
-    res.status(healthy ? 200 : 503).json({
-      ok: healthy,
-      status: healthy ? "healthy" : "degraded",
-      service: "nihongo-studio",
-      environment: runtimeConfig.nodeEnv,
-      uptimeSeconds: Number(process.uptime().toFixed(1)),
-      timestamp: new Date().toISOString(),
-      geminiConfigured,
-      checks: {
-        geminiConfigured,
-        tempStorageWritable: storageHealth.writable,
-        mediaDirReady: storageHealth.mediaDirReady,
-        jobsDirReady: storageHealth.jobsDirReady,
-        postgresConfigured: postgresHealth.configured,
-        postgresConnected: postgresHealth.connected,
-        postgresSchemaReady: postgresHealth.schemaReady,
-        r2Configured: r2Health.configured,
-        r2BucketAccessible: r2Health.bucketAccessible,
-      },
-      storage: {
-        mode: runtimeConfig.storageMode,
-        persistent: storageHealth.persistent,
-        ttlHours: storageHealth.ttlHours,
-        activeMediaFiles: storageHealth.activeMediaFiles,
-        pendingUploads: storageHealth.pendingUploads,
-        activeJobs: storageHealth.activeJobs,
-        lastCleanupAt: storageHealth.lastCleanupAt,
-        lastCleanupRemovedCount: storageHealth.lastCleanupRemovedCount,
-      },
-      cloud: {
-        postgres: postgresHealth,
-        r2: r2Health,
-      },
-      capabilities: {
-        database: "client-indexeddb-v3",
-        cloudFoundationReady: true,
-        cloudSyncReady: Boolean(syncRepo),
-        mediaSyncBackend: mediaManager.getBackendStatus().mediaBackend,
-        futureSyncReady: true,
-      },
-    });
-  });
+  // Public, dependency-independent liveness endpoint used by Render.
+  app.get("/api/health", publicLivenessHandler);
 
   // Large Media Streaming Upload (zero RAM buffering, writes directly to disk + FFprobe)
   app.post("/api/media/upload", (req, res) => {
@@ -1629,7 +1555,7 @@ async function startServer() {
   });
   const wsContexts = new WeakMap<
     WebSocket,
-    { clientIp: string; userId: string | null }
+    { clientIp: string; userId: string | null; sessionTokenHash: string | null }
   >();
 
   const getWebSocketClientIp = (request: http.IncomingMessage): string => {
@@ -1731,6 +1657,10 @@ async function startServer() {
         wsContexts.set(ws, {
           clientIp,
           userId: session.status === "authenticated" ? session.userId : null,
+          sessionTokenHash:
+            session.status === "authenticated" && rawToken
+              ? hashSessionToken(rawToken)
+              : null,
         });
         wss.emit("connection", ws, request);
       });
@@ -1748,12 +1678,14 @@ async function startServer() {
     const wsContext = wsContexts.get(clientWs) ?? {
       clientIp: "unknown",
       userId: null,
+      sessionTokenHash: null,
     };
     let liveSession: Awaited<ReturnType<typeof v1betaAi.live.connect>> | null =
       null;
     let isClosing = false;
     let connectionDurationTimer: NodeJS.Timeout | null = null;
     let sessionDurationTimer: NodeJS.Timeout | null = null;
+    let authSessionCheckTimer: NodeJS.Timeout | null = null;
     const allowIncomingMessage = createWebSocketMessageRateGuard(
       MAX_WS_MESSAGES_PER_SECOND,
       1000,
@@ -1785,8 +1717,39 @@ async function startServer() {
         clearTimeout(connectionDurationTimer);
         connectionDurationTimer = null;
       }
+      if (authSessionCheckTimer) {
+        clearInterval(authSessionCheckTimer);
+        authSessionCheckTimer = null;
+      }
       closeLiveSession();
     };
+
+    if (wsContext.sessionTokenHash && authRepo) {
+      let checkingAuthSession = false;
+      authSessionCheckTimer = setInterval(async () => {
+        if (checkingAuthSession || isClosing) return;
+        checkingAuthSession = true;
+        try {
+          const lookup = await authRepo!.findSessionByTokenHash(
+            wsContext.sessionTokenHash!,
+          );
+          if (lookup.status !== "valid") {
+            cleanupSession();
+            if (clientWs.readyState === clientWs.OPEN) {
+              clientWs.close(1008, "Authentication session is no longer valid.");
+            }
+          }
+        } catch {
+          cleanupSession();
+          if (clientWs.readyState === clientWs.OPEN) {
+            clientWs.close(1011, "Unable to revalidate authentication session.");
+          }
+        } finally {
+          checkingAuthSession = false;
+        }
+      }, 60_000);
+      authSessionCheckTimer.unref();
+    }
 
     connectionDurationTimer = setTimeout(() => {
       cleanupSession();
@@ -2080,8 +2043,7 @@ async function startServer() {
           ? errObj.status
           : 500;
       console.error(
-        `[server-error] ${req.method} ${sanitizeUrlForLogging(req.originalUrl || req.url)}:`,
-        err,
+        `[server-error] ${req.method} ${sanitizeUrlForLogging(req.originalUrl || req.url)}: ${scrubDatabaseSecrets(err instanceof Error ? `${err.name}: ${err.message}` : "Unknown error")}`,
       );
       res.status(statusCode).json({
         error: buildSafePublicError(
@@ -2132,7 +2094,7 @@ async function startServer() {
       ]).finally(() => {
         clearTimeout(forceTimer);
         if (closeErr) {
-          console.error("[server] Error during HTTP server close:", closeErr);
+          console.error(`[server] Error during HTTP server close: ${scrubDatabaseSecrets(closeErr.message || "Unknown error")}`);
           process.exit(1);
         }
         console.log("[server] Shutdown complete.");
@@ -2152,6 +2114,6 @@ async function startServer() {
 }
 
 startServer().catch((err) => {
-  console.error("Failed to start Nihongo Studio server:", err);
+  console.error(`Failed to start Nihongo Studio server: ${scrubDatabaseSecrets(err instanceof Error ? `${err.name}: ${err.message}` : "Unknown error")}`);
   process.exit(1);
 });

@@ -39,6 +39,8 @@ services:
       # Secret values are entered in the hosting dashboard, never committed here.
       - key: DATABASE_URL
         sync: false
+      - key: DATABASE_CA_CERT
+        sync: false
       - key: R2_ACCOUNT_ID
         sync: false
       - key: R2_ACCESS_KEY_ID

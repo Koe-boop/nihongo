@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import path from 'node:path';
-import { PostgresDatabase, scrubDatabaseSecrets } from '../server/db/postgres.ts';
+import { loadPostgresConfig, PostgresDatabase, scrubDatabaseSecrets } from '../server/db/postgres.ts';
 import {
   parseMigrationCommandArgs,
   productionMigrationApprovalPhrase,
+  validateDistinctMigrationUser,
   validateMigrationTarget,
 } from '../server/db/migrationSafety.ts';
 import type { MigrationStatusSummary } from '../server/db/migrations.ts';
@@ -50,13 +51,30 @@ async function main(): Promise<void> {
     const result = loadDotenv({ path: envFile, override: false });
     if (result.error) throw result.error;
   }
+  if (options.target === 'development') {
+    const rootEnvFile = path.resolve(process.cwd(), '.env');
+    if (fs.existsSync(rootEnvFile)) {
+      const result = loadDotenv({ path: rootEnvFile, override: false });
+      if (result.error) throw result.error;
+    }
+  }
 
-  const target = validateMigrationTarget(options.target, process.env);
+  const databaseUrl = options.mode === 'apply'
+    ? (process.env.MIGRATION_DATABASE_URL || '').trim()
+    : (process.env.DATABASE_URL || '').trim();
+  if (options.mode === 'apply' && !databaseUrl) {
+    throw new Error('MIGRATION_DATABASE_URL must be configured for migration apply.');
+  }
+  if (options.mode === 'apply') {
+    validateDistinctMigrationUser(databaseUrl, process.env.DATABASE_URL);
+  }
+  const targetEnv = { ...process.env, DATABASE_URL: databaseUrl };
+  const target = validateMigrationTarget(options.target, targetEnv);
   console.log(
     `Migration target: ${target.target} (database=${target.databaseHost}/${target.databaseName}, TLS=${target.sslMode})`
   );
 
-  const db = new PostgresDatabase();
+  const db = new PostgresDatabase(loadPostgresConfig(targetEnv));
   if (!db.isConfigured()) {
     throw new Error(db.getConfigSummary().configError || 'PostgreSQL is not configured.');
   }

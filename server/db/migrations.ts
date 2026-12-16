@@ -68,6 +68,7 @@ export const EXPECTED_CLOUD_SCHEMA_TABLES = [
   'sync_entities',
   'sync_media_objects',
   'media_reconciliation',
+  'rate_limit_buckets',
 ] as const;
 
 export const INDEXEDDB_TO_POSTGRES_TABLE_MAP = {
@@ -233,6 +234,9 @@ export async function runPostgresMigrations(
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+    // The runtime process may read migration status but must never change the ledger.
+    await client.query('REVOKE INSERT, UPDATE, DELETE ON TABLE schema_migrations FROM nihongo_runtime');
+    await client.query('GRANT SELECT ON TABLE schema_migrations TO nihongo_runtime');
 
     const existingResult = await client.query<AppliedMigrationRecord>(
       'SELECT version, name, checksum FROM schema_migrations ORDER BY version ASC'

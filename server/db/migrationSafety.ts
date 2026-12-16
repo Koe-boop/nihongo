@@ -25,6 +25,58 @@ export function getPostgresHost(rawUrl: string | undefined): string | null {
   }
 }
 
+export function validateDistinctMigrationUser(
+  migrationUrl: string | undefined,
+  runtimeUrl: string | undefined,
+): void {
+  let migration: URL;
+  let runtime: URL;
+  try {
+    migration = new URL(migrationUrl || '');
+    runtime = new URL(runtimeUrl || '');
+  } catch {
+    throw new Error('Both migration and runtime database URLs must be valid connection URIs.');
+  }
+  const validProtocol = (url: URL) => url.protocol === 'postgres:' || url.protocol === 'postgresql:';
+  if (!validProtocol(migration) || !validProtocol(runtime) || !migration.username || !runtime.username) {
+    throw new Error('Both migration and runtime URLs must use PostgreSQL credentials.');
+  }
+
+  const decode = (value: string): string | null => {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return null;
+    }
+  };
+  const identity = (url: URL) => {
+    const databaseName = decode(url.pathname.slice(1));
+    const username = decode(url.username);
+    if (!url.hostname || !databaseName || !username) return null;
+    return {
+      host: url.hostname.toLowerCase().replace(/\.$/, ''),
+      port: url.port || '5432',
+      databaseName,
+      username,
+    };
+  };
+  const migrationIdentity = identity(migration);
+  const runtimeIdentity = identity(runtime);
+  if (!migrationIdentity || !runtimeIdentity) {
+    throw new Error('Both database URLs must identify a host, port, database, and username.');
+  }
+  if (
+    migrationIdentity.host !== runtimeIdentity.host ||
+    migrationIdentity.port !== runtimeIdentity.port ||
+    migrationIdentity.databaseName !== runtimeIdentity.databaseName
+  ) {
+    throw new Error('MIGRATION_DATABASE_URL must target the same host, port, and database as DATABASE_URL.');
+  }
+  if (migrationIdentity.username === runtimeIdentity.username) {
+    throw new Error('MIGRATION_DATABASE_URL must use a separate migration role.');
+  }
+}
+
 const MIGRATION_TARGETS = new Set<MigrationTarget>([
   'development',
   'staging',

@@ -1,5 +1,7 @@
 import { Pool } from 'pg';
 import type { PoolClient, PoolConfig, QueryResult, QueryResultRow } from 'pg';
+import { X509Certificate } from 'node:crypto';
+import tls from 'node:tls';
 import { buildSafePublicError } from '../productionConfig.ts';
 import {
   EXPECTED_CLOUD_SCHEMA_TABLES,
@@ -51,10 +53,25 @@ function isLocalDatabaseHost(hostname: string): boolean {
   );
 }
 
+function parseCaCertificate(rawCertificate: string): string | null {
+  const pemPattern = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
+  const blocks = Array.from(rawCertificate.matchAll(pemPattern), (match) => match[0]);
+  if (blocks.length === 0 || rawCertificate.replace(pemPattern, '').trim()) return null;
+  try {
+    const certificates = blocks.map((block) => new X509Certificate(block));
+    if (certificates.some((certificate) => !certificate.ca)) return null;
+    tls.createSecureContext({ ca: blocks });
+    return rawCertificate;
+  } catch {
+    return null;
+  }
+}
+
 export function scrubDatabaseSecrets(rawMessage: string): string {
   return rawMessage
     .replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, 'postgresql://[REDACTED]')
-    .replace(/(password|pwd|secret|token)=([^\s&'"]+)/gi, '$1=[REDACTED]');
+    .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [REDACTED]')
+    .replace(/\b(password|passwd|pwd|secret|token|api[_-]?key)\b\s*[:=]\s*([^\s&,'"]+)/gi, '$1=[REDACTED]');
 }
 
 export function loadPostgresConfig(
@@ -62,11 +79,7 @@ export function loadPostgresConfig(
 ): PostgresConfig {
   const rawUrl = (env.DATABASE_URL || '').trim();
   const rawCaCertificate = (env.DATABASE_CA_CERT || '').trim();
-  const caCertificate =
-    rawCaCertificate.startsWith('-----BEGIN CERTIFICATE-----') &&
-    rawCaCertificate.endsWith('-----END CERTIFICATE-----')
-      ? rawCaCertificate
-      : null;
+  const caCertificate = rawCaCertificate ? parseCaCertificate(rawCaCertificate) : null;
   const maxPoolRaw = Number(env.PG_POOL_MAX);
   const maxPoolSize =
     Number.isInteger(maxPoolRaw) && maxPoolRaw >= 1 && maxPoolRaw <= 25 ? maxPoolRaw : 5;
@@ -146,7 +159,8 @@ export function loadPostgresConfig(
     : sslMode === 'verify-full' && isSupabaseHost && !caCertificate
       ? 'DATABASE_CA_CERT must contain the Supabase database root certificate when PG_SSL_MODE=verify-full.'
       : null;
-  if (caConfigError) {
+  const remoteTlsDisabled = sslMode === 'disable' && !isLocalDatabaseHost(parsed.hostname);
+  if (caConfigError || remoteTlsDisabled) {
     return {
       configured: false,
       connectionString: null,
@@ -155,7 +169,7 @@ export function loadPostgresConfig(
       maxPoolSize,
       idleTimeoutMs: 30_000,
       connectionTimeoutMs: 5_000,
-      configError: caConfigError,
+      configError: caConfigError || 'TLS verification cannot be disabled for a remote PostgreSQL host.',
     };
   }
 
@@ -176,18 +190,32 @@ export function buildPoolConfig(config: PostgresConfig): PoolConfig {
     throw new Error(config.configError || 'PostgreSQL DATABASE_URL is not configured.');
   }
 
-  const ssl: PoolConfig['ssl'] =
-    config.sslMode === 'disable'
-      ? false
-      : config.sslMode === 'verify-full'
-        ? {
-            rejectUnauthorized: true,
-            ...(config.caCertificate ? { ca: config.caCertificate } : {}),
-          }
-        : { rejectUnauthorized: false };
+  const parsedConnectionString = new URL(config.connectionString);
+  if (config.sslMode === 'disable' && !isLocalDatabaseHost(parsedConnectionString.hostname)) {
+    throw new Error('TLS verification cannot be disabled for a remote PostgreSQL host.');
+  }
+
+  // pg parses connectionString after Pool options and may let URI SSL options
+  // override the verified TLS object. SSL is configured here, so remove those
+  // query parameters before handing the URI to the driver.
+  const sslOptions = new Set([
+    'ssl', 'sslmode', 'sslrootcert', 'sslcert', 'sslkey', 'sslpassword',
+    'sslnegotiation', 'uselibpqcompat',
+  ]);
+  for (const key of Array.from(parsedConnectionString.searchParams.keys())) {
+    if (sslOptions.has(key.toLowerCase())) parsedConnectionString.searchParams.delete(key);
+  }
+
+  const ssl: PoolConfig['ssl'] = config.sslMode === 'disable'
+    ? false
+    : {
+        // Node TLS verifies both certificate chain and host identity by default.
+        rejectUnauthorized: true,
+        ...(config.caCertificate ? { ca: config.caCertificate } : {}),
+      };
 
   return {
-    connectionString: config.connectionString,
+    connectionString: parsedConnectionString.toString(),
     ssl,
     max: config.maxPoolSize,
     idleTimeoutMillis: config.idleTimeoutMs,

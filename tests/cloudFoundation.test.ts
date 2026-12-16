@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
+import tls from 'node:tls';
 import test from 'node:test';
 import {
   DeleteObjectCommand,
@@ -42,7 +43,7 @@ test('PostgreSQL config handles unconfigured, placeholder, remote SSL, localhost
   assert.equal(placeholder.configError, null);
 
   const remote = loadPostgresConfig({
-    DATABASE_URL: 'postgresql://dbuser:supersecret@ep-cool-host.us-east-2.aws.neon.tech/nihongo',
+    DATABASE_URL: 'postgresql://dbuser:synthetic@ep-cool-host.us-east-2.aws.neon.tech/nihongo?sslmode=no-verify&ssl=0',
     PG_POOL_MAX: '8',
   });
   assert.equal(remote.configured, true);
@@ -51,13 +52,12 @@ test('PostgreSQL config handles unconfigured, placeholder, remote SSL, localhost
   assert.equal(remote.configError, null);
   const poolCfg = buildPoolConfig(remote);
   assert.equal(poolCfg.max, 8);
-  assert.deepEqual(poolCfg.ssl, { rejectUnauthorized: false });
+  assert.deepEqual(poolCfg.ssl, { rejectUnauthorized: true });
+  const remainingSslQuery = Array.from(new URL(String(poolCfg.connectionString)).searchParams.keys())
+    .some((key) => /^(ssl|sslmode|sslrootcert)$/i.test(key));
+  assert.equal(remainingSslQuery, false);
 
-  const stagingCa = [
-    '-----BEGIN CERTIFICATE-----',
-    'c3RhZ2luZy1jYS1jZXJ0aWZpY2F0ZQ==',
-    '-----END CERTIFICATE-----',
-  ].join('\n');
+  const stagingCa = tls.rootCertificates[0];
   const staging = loadPostgresConfig({
     DATABASE_URL:
       'postgresql://postgres.project-ref:example@aws-0-us-east-1.pooler.supabase.com:5432/postgres',
@@ -92,6 +92,26 @@ test('PostgreSQL config handles unconfigured, placeholder, remote SSL, localhost
   });
   assert.equal(malformedCa.configured, false);
   assert.match(malformedCa.configError || '', /PEM-encoded certificate/);
+
+  const remoteTlsDisabled = loadPostgresConfig({
+    DATABASE_URL: 'postgresql://app:synthetic@db.example.test:5432/app',
+    PG_SSL_MODE: 'disable',
+  });
+  assert.equal(remoteTlsDisabled.configured, false);
+  assert.match(remoteTlsDisabled.configError || '', /TLS verification cannot be disabled/);
+
+  const hostnameCertificate = {
+    subjectaltname: 'DNS:expected.example.test',
+  } as tls.PeerCertificate;
+  assert.equal(tls.checkServerIdentity('expected.example.test', hostnameCertificate), undefined);
+  assert.ok(tls.checkServerIdentity('wrong.example.test', hostnameCertificate) instanceof Error);
+  const invalidCertificate = loadPostgresConfig({
+    DATABASE_URL: 'postgresql://app:synthetic@db.example.test:5432/app',
+    PG_SSL_MODE: 'verify-full',
+    DATABASE_CA_CERT: '-----BEGIN CERTIFICATE-----\naW52YWxpZA==\n-----END CERTIFICATE-----',
+  });
+  assert.equal(invalidCertificate.configured, false);
+  assert.match(invalidCertificate.configError || '', /PEM-encoded certificate/);
 
   const local = loadPostgresConfig({
     DATABASE_URL: 'postgres://postgres:localpw@localhost:5432/nihongo_studio',

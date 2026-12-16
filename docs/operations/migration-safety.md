@@ -2,7 +2,7 @@
 
 ## Startup policy
 
-The normal server process never applies migrations. With PostgreSQL configured, startup only reports that explicit migration commands are required; schema readiness remains visible through `/api/health`. A database with missing schema will report unhealthy and cloud database operations will fail until an operator applies the reviewed migrations.
+The normal server process never applies migrations. With PostgreSQL configured, startup only reports that explicit migration commands are required. The public `/api/health` endpoint reports process liveness only; it does not expose database schema readiness. Use the authorized migration `status` command and operator-approved checks to inspect schema readiness. A database with missing schema will cause cloud database operations to fail until an operator applies the reviewed migrations.
 
 The migration command requires all three environment identities to agree: `--target`, `DEPLOYMENT_ENV`, and `DATABASE_TARGET`. Staging and production also pin `DATABASE_EXPECTED_HOST` to the expected database hostname; production runtime verifies it against `DATABASE_URL`. Production runtime similarly checks `R2_TARGET` and `R2_EXPECTED_BUCKET_NAME` against the configured bucket. For remote migration targets, PostgreSQL certificate verification is required. The CLI displays only database host/name, never connection credentials.
 
@@ -74,7 +74,7 @@ This procedure is for a **synthetic-data staging database** and a separate empty
    pg_restore --dbname="service=nihongo_staging_restore" --exit-on-error --no-owner --no-acl "<secure-backup-path>"
    ```
 
-4. Inspect schema and migration history, compare expected table counts and synthetic account ownership, and run application read-only health checks. If the source dump represents a pre-migration schema, review and explicitly apply pending migrations to the isolated restore target only.
+4. Inspect schema and migration history, compare expected table counts and synthetic account ownership, and run approved read-only application checks. `/api/health` verifies process liveness only and does not report dependency readiness. If the source dump represents a pre-migration schema, review and explicitly apply pending migrations to the isolated restore target only.
 5. Use only the staging R2 bucket. For any synthetic media records, verify referenced object keys exist there and compare object size and SHA-256. Never point a restore at the production bucket, overwrite a live key, or remove media during verification.
 6. On restore failure, preserve the original backup and failed target for review. Do not promote it. Use a new empty isolated restore database after an operator has approved any cleanup; record the error and recovery point.
 

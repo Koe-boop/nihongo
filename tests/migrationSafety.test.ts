@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import {
   getPostgresHost,
   parseMigrationCommandArgs,
   productionMigrationApprovalPhrase,
+  validateDistinctMigrationUser,
   validateMigrationTarget,
   validateProductionResourceTargets,
 } from '../server/db/migrationSafety.ts';
@@ -33,6 +35,74 @@ test('migration commands require an explicit mode and environment target', () =>
   assert.throws(() => parseMigrationCommandArgs(['apply']), /Usage:/);
   assert.throws(() => parseMigrationCommandArgs(['apply', '--target', 'prod']), /Usage:/);
   assert.throws(() => parseMigrationCommandArgs(['status', '--target', 'staging', '--yes']), /Usage:/);
+});
+
+test('migration apply requires a distinct PostgreSQL username from runtime', () => {
+  validateDistinctMigrationUser(
+    'postgresql://migrator:synthetic@db.example.test:5432/app',
+    'postgresql://runtime:synthetic@db.example.test:5432/app',
+  );
+  assert.throws(
+    () => validateDistinctMigrationUser(
+      'postgresql://same:synthetic@db.example.test:5432/app',
+      'postgresql://same:synthetic@db.example.test:5432/app',
+    ),
+    /separate migration role/,
+  );
+  assert.throws(() => validateDistinctMigrationUser(undefined, undefined), /valid connection URIs/);
+});
+
+test('migration and runtime URLs must identify the same database without comparing credentials', () => {
+  validateDistinctMigrationUser(
+    'postgresql://migrator:one@DB.example.test:5432/app%20data',
+    'postgres://runtime:two@db.example.test/app%20data',
+  );
+  assert.throws(
+    () => validateDistinctMigrationUser(
+      'postgresql://migrator:one@db.example.test:5432/other',
+      'postgresql://runtime:two@db.example.test:5432/app',
+    ),
+    /same host, port, and database/
+  );
+  assert.throws(
+    () => validateDistinctMigrationUser(
+      'postgresql://migrator:one@other.example.test:5432/app',
+      'postgresql://runtime:two@db.example.test:5432/app',
+    ),
+    /same host, port, and database/
+  );
+  assert.throws(
+    () => validateDistinctMigrationUser(
+      'postgresql://migrator:one@db.example.test:6432/app',
+      'postgresql://runtime:two@db.example.test:5432/app',
+    ),
+    /same host, port, and database/
+  );
+  assert.throws(
+    () => validateDistinctMigrationUser(
+      'postgresql://migrator:one@db.example.test:5432/app%2Fother',
+      'postgresql://runtime:two@db.example.test:5432/app',
+    ),
+    /same host, port, and database/
+  );
+});
+
+test('migration URL validation errors do not disclose credentials', async () => {
+  const { scrubDatabaseSecrets } = await import('../server/db/postgres.ts');
+  assert.equal(
+    scrubDatabaseSecrets('failed postgresql://runtime:private-password@db.example.test:5432/app'),
+    'failed postgresql://[REDACTED]'
+  );
+});
+
+test('reviewed Supabase role script keeps runtime, migration, and limiter roles separate', () => {
+  const sql = fs.readFileSync('docs/security/supabase-role-hardening.sql', 'utf8');
+  const limiterMigration = fs.readFileSync('server/db/migrations/005_shared_rate_limits.sql', 'utf8');
+  assert.match(sql, /CREATE ROLE nihongo_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS/i);
+  assert.match(sql, /CREATE ROLE nihongo_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS/i);
+  assert.match(sql, /CREATE ROLE nihongo_limiter LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS/i);
+  assert.match(limiterMigration, /REVOKE ALL PRIVILEGES ON TABLE rate_limit_buckets\s+FROM nihongo_runtime, anon, authenticated, service_role/i);
+  assert.doesNotMatch(sql.replace(/--.*$/gm, ''), /auth\.uid\s*\(/i);
 });
 
 test('migration target validation rejects environment mismatches and unverified remote TLS', () => {

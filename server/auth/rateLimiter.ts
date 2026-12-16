@@ -14,11 +14,13 @@ export class SlidingWindowRateLimiter {
   private readonly buckets = new Map<string, BucketEntry>();
   private readonly windowMs: number;
   private readonly maxAttempts: number;
+  private readonly maxKeys: number;
   private cleanupTimer: NodeJS.Timeout | null = null;
 
-  constructor(options: { windowMs: number; maxAttempts: number }) {
+  constructor(options: { windowMs: number; maxAttempts: number; maxKeys?: number }) {
     this.windowMs = options.windowMs;
     this.maxAttempts = options.maxAttempts;
+    this.maxKeys = options.maxKeys ?? 50_000;
     this.cleanupTimer = setInterval(
       () => this.pruneExpired(),
       Math.max(60_000, this.windowMs),
@@ -52,6 +54,16 @@ export class SlidingWindowRateLimiter {
   }
 
   consume(key: string, nowMs = Date.now()): RateLimitDecision {
+    if (!this.buckets.has(key) && this.buckets.size >= this.maxKeys) {
+      this.pruneExpired(nowMs);
+      if (this.buckets.size >= this.maxKeys) {
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterSeconds: Math.max(1, Math.ceil(this.windowMs / 1000)),
+        };
+      }
+    }
     const decision = this.check(key, nowMs);
     if (!decision.allowed) {
       return decision;

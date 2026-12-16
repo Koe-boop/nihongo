@@ -2,7 +2,7 @@
 
 ## Email verification and password recovery
 
-`server/auth/accountEmailDelivery.ts` defines a provider boundary for verification and password recovery. Its default implementation reports unavailable and does not send or retain messages. Neither flow is exposed as a successful user-facing feature until a real provider, signed single-use tokens, expiration, replay protection, rate limits, and generic responses are implemented and reviewed. Registration currently creates an account immediately; the generic registration response reduces account enumeration but does not constitute email verification.
+`server/auth/accountEmailDelivery.ts` defines a provider boundary for verification and password recovery. Its default implementation reports unavailable and does not send or retain messages. `server/auth/accountActionTokens.ts` now provides a provider-independent token/store contract: random opaque tokens are returned only for delivery, only SHA-256 hashes are persisted, and the store contract requires atomic single-use consumption with expiry and purpose checks. There is no PostgreSQL store, migration, or account route wired to this contract yet. Neither flow is production-ready until those pieces, rate limits, generic responses, and a real provider are configured and reviewed. Registration currently creates an account immediately; the generic response reduces account enumeration but does not constitute email verification.
 
 Do not put provider credentials in source, logs, browser code, or test fixtures. Configure a provider through the deployment's secret manager and validate its delivery and abuse controls before enabling either flow.
 

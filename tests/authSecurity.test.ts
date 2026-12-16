@@ -119,6 +119,26 @@ test("SlidingWindowRateLimiter enforces attempt limits and supports key reset", 
   }
 });
 
+test("SlidingWindowRateLimiter atomically caps concurrent consumes and expires old entries", async () => {
+  const limiter = new SlidingWindowRateLimiter({
+    windowMs: 100,
+    maxAttempts: 7,
+    maxKeys: 1,
+  });
+  try {
+    const decisions = await Promise.all(
+      Array.from({ length: 50 }, () => Promise.resolve(limiter.consume("same-key", 1_000))),
+    );
+    assert.equal(decisions.filter((decision) => decision.allowed).length, 7);
+    assert.equal(limiter.consume("new-key", 1_001).allowed, false);
+
+    limiter.pruneExpired(1_101);
+    assert.equal(limiter.consume("new-key", 1_101).allowed, true);
+  } finally {
+    limiter.stop();
+  }
+});
+
 test("IP rate limiting ignores spoofed X-Forwarded-For when Express proxy trust is disabled", async () => {
   const app = express();
   app.set("trust proxy", false);

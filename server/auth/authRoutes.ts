@@ -206,7 +206,9 @@ export function createAuthRouters(options: AuthRouterOptions): {
     }
 
     const clientIp = getTrustedClientIp(req);
-    const ipDecision = loginIpLimiter.check(`ip:${clientIp}`);
+    // Consume synchronously before any asynchronous account lookup or password
+    // verification so concurrent requests cannot all pass a check first.
+    const ipDecision = loginIpLimiter.consume(`ip:${clientIp}`);
     if (!ipDecision.allowed) {
       res.setHeader("Retry-After", String(ipDecision.retryAfterSeconds));
       res.status(429).json({
@@ -219,12 +221,11 @@ export function createAuthRouters(options: AuthRouterOptions): {
     const password =
       typeof req.body?.password === "string" ? req.body.password : "";
     if (!email || !password || password.length > 128) {
-      loginIpLimiter.consume(`ip:${clientIp}`);
       res.status(400).json({ error: "Valid email and password are required." });
       return;
     }
 
-    const emailDecision = loginEmailLimiter.check(`email:${email}`);
+    const emailDecision = loginEmailLimiter.consume(`email:${email}`);
     if (!emailDecision.allowed) {
       res.setHeader("Retry-After", String(emailDecision.retryAfterSeconds));
       res.status(429).json({
@@ -238,8 +239,6 @@ export function createAuthRouters(options: AuthRouterOptions): {
       const valid = await verifyPassword(password, user?.passwordHash);
 
       if (!user || !valid || user.status !== "active") {
-        loginIpLimiter.consume(`ip:${clientIp}`);
-        loginEmailLimiter.consume(`email:${email}`);
         res.status(401).json({
           error: "Invalid email or password.",
           code: "INVALID_CREDENTIALS",
