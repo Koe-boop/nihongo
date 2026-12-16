@@ -141,6 +141,9 @@ export function ListeningStudio() {
     addListeningTime,
     saveVocabulary,
     openMaterialInStudio,
+    subtitleTransfer,
+    clearSubtitleTransfer,
+    createTranscriptMaterial,
   } = useNihongoStore();
   const { pushToast } = useToast();
 
@@ -179,6 +182,10 @@ export function ListeningStudio() {
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(settings.autoAdvanceTranscript);
   const [showMobileLibrary, setShowMobileLibrary] = useState(false);
   const [detailPlayerOpen, setDetailPlayerOpen] = useState(false);
+  const [transcriptDraft, setTranscriptDraft] = useState('');
+  const [transcriptLanguage, setTranscriptLanguage] = useState<'auto' | 'ja' | 'en'>('auto');
+  const [showTranscriptImport, setShowTranscriptImport] = useState(false);
+  const [transferConflict, setTransferConflict] = useState(false);
   const [selectedSentenceId, setSelectedSentenceId] = useState<string | null>(null);
 
   const restoredPositionMaterialRef = useRef<string | null>(null);
@@ -215,6 +222,28 @@ export function ListeningStudio() {
         : null,
     [transcripts, activeMaterial]
   );
+
+  useEffect(() => {
+    if (!subtitleTransfer) return;
+    setTranscriptDraft(subtitleTransfer.content);
+    setTranscriptLanguage(subtitleTransfer.language);
+    setShowTranscriptImport(true);
+    setTransferConflict(false);
+  }, [subtitleTransfer?.id]);
+
+  const saveSubtitleTransfer = async (saveAsNew = false) => {
+    if (!subtitleTransfer) return;
+    let target = activeMaterial;
+    if (saveAsNew || !target) target = await createTranscriptMaterial(subtitleTransfer.fileName.replace(/\.(srt|vtt)$/i, ''));
+    if (!target) return;
+    const file = new File([transcriptDraft], subtitleTransfer.fileName, { type: subtitleTransfer.fileName.toLowerCase().endsWith('.vtt') ? 'text/vtt' : 'application/x-subrip' });
+    const saved = await importSubtitleFileForMaterial(target.id, file, transcriptLanguage, subtitleTransfer.id);
+    if (saved) {
+      clearSubtitleTransfer();
+      setTransferConflict(false);
+      setShowTranscriptImport(false);
+    }
+  };
 
   const youtubeVideoId = useMemo(() => {
     if (!activeMaterial || activeMaterial.sourceType !== 'youtube') return null;
@@ -422,7 +451,8 @@ export function ListeningStudio() {
     try {
       const items = await extractVocabularyFromSentence(
         vocabModalSentence.japanese,
-        vocabModalSentence.burmese
+        vocabModalSentence.burmese,
+        activeTranscript?.language ?? 'ja'
       );
       setExtractedVocab(items);
       if (items.length === 0) {
@@ -440,7 +470,7 @@ export function ListeningStudio() {
   const handleSaveVocabSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!vocabWord.trim() || !vocabBurmese.trim()) {
-      pushToast({ type: 'warning', title: 'Enter the Japanese word and Burmese meaning' });
+      pushToast({ type: 'warning', title: 'Enter the word and Burmese meaning' });
       return;
     }
     await saveVocabulary({
@@ -1090,6 +1120,7 @@ export function ListeningStudio() {
 
         {/* Right Column (Desktop/Landscape) / Bottom Area (Portrait Mobile): Independent Full-Height Scrollable Transcript */}
         <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2 sm:gap-2.5 overflow-hidden">
+          {subtitleTransfer && !activeMaterial && <section className="shrink-0 rounded-xl border border-sky-700 bg-slate-900 p-4 text-slate-100"><h2 className="font-semibold">Subtitle ready to import</h2><p className="mt-1 text-sm text-slate-300">{subtitleTransfer.fileName} · review and save without downloading.</p><pre className="mt-3 max-h-36 overflow-auto rounded-lg bg-slate-950 p-3 text-xs whitespace-pre-wrap">{subtitleTransfer.content}</pre><button type="button" onClick={() => void saveSubtitleTransfer(true)} className="mt-3 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold">Save as new Listening item</button></section>}
           {!activeMaterial ? (
             <div className="flex-1 min-h-0 flex items-center justify-center">
               <EmptyState
@@ -1100,6 +1131,18 @@ export function ListeningStudio() {
             </div>
           ) : (
             <>
+              <section className="shrink-0 rounded-xl border border-slate-800 bg-[#0B1120] p-3 text-slate-100">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">Transcript input</h2>
+                  <div className="flex gap-2">
+                    <select aria-label="Transcript language" value={transcriptLanguage} onChange={(e) => setTranscriptLanguage(e.target.value as 'auto'|'ja'|'en')} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs"><option value="auto">Auto Detect</option><option value="ja">Japanese</option><option value="en">English</option></select>
+                    {activeTranscript && <button type="button" onClick={() => { setTranscriptDraft(activeTranscript.sentences.map((s) => s.japanese).join('\n')); setTranscriptLanguage(activeTranscript.language === 'en' ? 'en' : 'ja'); setShowTranscriptImport(true); }} className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800">Edit Transcript</button>}
+                    <button type="button" onClick={() => setShowTranscriptImport((v) => !v)} className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800">{showTranscriptImport ? 'Close' : 'Paste Text'}</button>
+                    <button type="button" onClick={handleOpenSubtitlePicker} className="rounded-lg bg-sky-600 px-3 py-1 text-xs font-semibold hover:bg-sky-500">Upload SRT/VTT</button>
+                  </div>
+                </div>
+                {showTranscriptImport && <div className="mt-3 space-y-2">{subtitleTransfer && <div className="rounded-lg border border-sky-800 bg-sky-950/40 px-3 py-2 text-xs text-sky-100">{subtitleTransfer.fileName} received · timestamps will be preserved.</div>}<textarea aria-label="Transcript text" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} placeholder="Paste or edit transcript text here…" className="min-h-24 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm"/><div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-400">Preview: {transcriptDraft.trim() ? transcriptDraft.trim().split(/(?<=[。！？.!?])\s*/).filter(Boolean).length : 0} sentences {subtitleTransfer ? '· timestamped subtitle' : '· timestamps unavailable'}</span>{subtitleTransfer ? <button type="button" disabled={!transcriptDraft.trim()} onClick={() => { if (activeTranscript && !transferConflict) setTransferConflict(true); else void saveSubtitleTransfer(false); }} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">Review and Save</button> : <button type="button" disabled={!transcriptDraft.trim()} onClick={() => { const file = new File([transcriptDraft], 'manual.txt', { type: 'text/plain' }); void importSubtitleFileForMaterial(activeMaterial.id, file, transcriptLanguage).then((ok) => { if (ok) setShowTranscriptImport(false); }); }} className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">Import and Save</button>}</div>{transferConflict && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-700 bg-amber-950/30 p-3 text-xs"><span className="mr-auto">This item already has a transcript. Replace it or save this transfer as a separate Listening item?</span><button type="button" onClick={() => void saveSubtitleTransfer(false)} className="rounded-md bg-amber-600 px-3 py-2 font-semibold">Replace transcript</button><button type="button" onClick={() => void saveSubtitleTransfer(true)} className="rounded-md bg-sky-600 px-3 py-2 font-semibold">Save as new item</button><button type="button" onClick={() => setTransferConflict(false)} className="rounded-md border border-slate-600 px-3 py-2">Cancel</button></div>}</div>}
+              </section>
               {/* Hidden Subtitle File Input (.srt / .vtt / .txt) */}
               <input
                 ref={subtitleInputRef}
@@ -1109,7 +1152,7 @@ export function ListeningStudio() {
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file && activeMaterial) {
-                    void importSubtitleFileForMaterial(activeMaterial.id, file);
+                    void importSubtitleFileForMaterial(activeMaterial.id, file, transcriptLanguage);
                   }
                   e.currentTarget.value = '';
                 }}

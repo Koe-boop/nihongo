@@ -1236,6 +1236,7 @@ async function startServer() {
           return;
         }
 
+        const language = req.body?.language === "en" ? "en" : "ja";
         const japanese =
           typeof req.body?.japanese === "string"
             ? req.body.japanese.trim()
@@ -1256,10 +1257,14 @@ async function startServer() {
         const buildExtractRequest = (modelName: string) => ({
           model: modelName,
           contents: [
-            "Extract up to 6 useful vocabulary words or expressions from this Japanese sentence for a Burmese-speaking Japanese learner.",
+            language === "en"
+              ? "Extract up to 6 useful English vocabulary words or expressions from this English sentence for a Burmese-speaking learner."
+              : "Extract up to 6 useful vocabulary words or expressions from this Japanese sentence for a Burmese-speaking Japanese learner.",
             `Sentence: ${japanese}`,
             burmese ? `Context translation: ${burmese}` : "",
-            "Return dictionary/base form where appropriate along with Hiragana reading, Hepburn Romaji, concise Burmese meaning, concise English meaning, and JLPT level (N5, N4, N3, N2, or N1).",
+            language === "en"
+              ? "Return base form, leave Hiragana and Romaji empty, provide concise Burmese and English meanings, and use an appropriate learner level mapped to N5-N1."
+              : "Return dictionary/base form where appropriate along with Hiragana reading, Hepburn Romaji, concise Burmese meaning, concise English meaning, and JLPT level (N5, N4, N3, N2, or N1).",
           ]
             .filter(Boolean)
             .join("\n"),
@@ -1450,6 +1455,7 @@ async function startServer() {
           return;
         }
 
+        const language = req.body?.language === "en" ? "en" : "ja";
         const inputList = Array.isArray(req.body?.sentences)
           ? req.body.sentences
           : [];
@@ -1493,7 +1499,9 @@ async function startServer() {
               const resp = await withGeminiRetry(() => ai.models.generateContent({
             model: "gemini-4-hydrogen",
             contents: [
-              "For every Japanese sentence below, provide full Hiragana reading, clean Hepburn Romaji, and natural Burmese translation.",
+              language === "en"
+                ? "For every English sentence below, provide a natural Burmese translation. Return empty strings for hiragana and romaji."
+                : "For every Japanese sentence below, provide full Hiragana reading, clean Hepburn Romaji, and natural Burmese translation.",
               "Preserve each item id exactly.",
               JSON.stringify(chunk),
             ].join("\n\n"),

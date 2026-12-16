@@ -536,12 +536,13 @@ export async function fetchYouTubeMetadata(url: string): Promise<{
 }
 
 export async function enrichSubtitleSentences(
-  sentences: Array<{ id: string; japanese: string }>
+  sentences: Array<{ id: string; japanese: string }>,
+  language: 'ja' | 'en' | 'mixed' = 'ja'
 ): Promise<Array<{ id: string; hiragana: string; romaji: string; burmese: string }>> {
   const response = await fetch(getApiUrl('/api/translate-sentences'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sentences }),
+    body: JSON.stringify({ sentences, language }),
   });
 
   if (!response.ok) {
@@ -688,12 +689,13 @@ export interface ExtractedVocabItem {
 
 export async function extractVocabularyFromSentence(
   japanese: string,
-  burmese?: string
+  burmese?: string,
+  language: 'ja' | 'en' | 'mixed' = 'ja'
 ): Promise<ExtractedVocabItem[]> {
   const response = await fetch(getApiUrl('/api/vocab/extract'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ japanese, burmese }),
+    body: JSON.stringify({ japanese, burmese, language }),
   });
 
   const data = (await response.json().catch(() => ({}))) as {

@@ -204,7 +204,8 @@ export interface Transcript {
   id: string;
   materialId: string;
   videoId?: string;
-  language: "ja";
+  language: "ja" | "en" | "mixed";
+  sourceTransferId?: string;
   timestampsAvailable?: boolean;
   isSample: boolean;
   sentences: TranscriptSentence[];

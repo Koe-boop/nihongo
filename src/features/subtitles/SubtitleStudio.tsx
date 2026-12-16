@@ -17,6 +17,7 @@ import {
   Plus,
   Redo2,
   Save,
+  Send,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -113,7 +114,7 @@ function createEmptyProject(): SubtitleProject {
 }
 
 export function SubtitleStudio() {
-  const { subtitleProjects, saveSubtitleProject, deleteSubtitleProject } = useNihongoStore();
+  const { subtitleProjects, saveSubtitleProject, deleteSubtitleProject, sendSubtitleToListening } = useNihongoStore();
   const { pushToast } = useToast();
 
   const [activeStep, setActiveStep] = useState<StudioStep>('import');
@@ -726,6 +727,17 @@ export function SubtitleStudio() {
     } catch {
       pushToast({ type: 'error', title: 'Clipboard access unavailable' });
     }
+  };
+
+  const handleSendToListening = () => {
+    if (!exportPreviewText.trim() || !(exportFormat.endsWith('.srt') || exportFormat.endsWith('.vtt'))) return;
+    const fileName = getExportFileName(exportFormat);
+    let hash = 2166136261;
+    for (let i = 0; i < exportPreviewText.length; i += 1) hash = Math.imul(hash ^ exportPreviewText.charCodeAt(i), 16777619);
+    const hasJapanese = segments.some((segment) => /[\u3040-\u30ff\u3400-\u9fff]/.test(segment.japanese));
+    const hasEnglish = segments.some((segment) => /[A-Za-z]/.test(segment.japanese));
+    sendSubtitleToListening({ id: `${projectId}:${exportFormat}:${(hash >>> 0).toString(36)}`, content: exportPreviewText, fileName, language: hasJapanese && hasEnglish ? 'auto' : hasJapanese ? 'ja' : 'en' });
+    pushToast({ type: 'success', title: 'Sent to Listening Studio', description: `${fileName} is ready to review and save.` });
   };
 
   const overlayPositionClass =
@@ -2286,6 +2298,7 @@ export function SubtitleStudio() {
                   <Download className="w-4 h-4" />
                   <span>Download {getExportFileName(exportFormat)}</span>
                 </button>
+                {(exportFormat.endsWith('.srt') || exportFormat.endsWith('.vtt')) && <button type="button" onClick={handleSendToListening} disabled={!exportPreviewText.trim()} className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold whitespace-nowrap"><Send className="w-4 h-4"/><span>Send to Listening Studio</span></button>}
               </div>
             </div>
 
