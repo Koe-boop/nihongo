@@ -62,9 +62,8 @@ interface NihongoStoreValue {
   practiceMode: PracticeMode;
   setPracticeMode: (mode: PracticeMode) => void;
   selectedMaterialId: string | null;
-  subtitleTransfer: { id: string; fileName: string; language: 'auto' | 'ja' | 'en'; createdAt: string } | null;
+  subtitleTransfer: { id: string; content: string; fileName: string; language: 'auto' | 'ja' | 'en'; createdAt: string } | null;
   sendSubtitleToListening: (payload: { id?: string; content: string; fileName: string; language?: 'auto' | 'ja' | 'en' }) => void;
-  readSubtitleTransfer: (id: string) => Promise<string | null>;
   clearSubtitleTransfer: () => void;
   setSelectedMaterialId: (id: string | null) => void;
   shadowingMaterialSelected: boolean;
@@ -92,7 +91,7 @@ interface NihongoStoreValue {
   ) => Promise<void>;
   cancelTranscription: (materialId: string) => void;
   relinkMediaFile: (materialId: string, file: File) => Promise<boolean>;
-  importSubtitleFileForMaterial: (materialId: string, file: Pick<File, 'name' | 'size' | 'text'>, language?: 'auto' | 'ja' | 'en', transferId?: string) => Promise<boolean>;
+  importSubtitleFileForMaterial: (materialId: string, file: File, language?: 'auto' | 'ja' | 'en', transferId?: string) => Promise<boolean>;
   createTranscriptMaterial: (title: string) => Promise<LearningMaterial>;
   importExternalLink: (
     platform: 'youtube' | 'tiktok',
@@ -178,22 +177,11 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
   const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
   const [shadowingMaterialSelected, setShadowingMaterialSelected] = useState(false);
   const [subtitleTransfer, setSubtitleTransfer] = useState<NihongoStoreValue['subtitleTransfer']>(null);
-  const subtitleTransferContentRef = React.useRef(new Map<string, string>());
-  const importingTransferIdsRef = React.useRef(new Set<string>());
   const sendSubtitleToListening = useCallback((payload: { id?: string; content: string; fileName: string; language?: 'auto' | 'ja' | 'en' }) => {
-    const id = payload.id ?? generateId('subtitle-transfer');
-    if (subtitleTransfer && subtitleTransfer.id !== id) {
-      subtitleTransferContentRef.current.delete(subtitleTransfer.id);
-    }
-    subtitleTransferContentRef.current.set(id, payload.content);
-    setSubtitleTransfer({ id, fileName: payload.fileName, language: payload.language ?? 'auto', createdAt: new Date().toISOString() });
+    setSubtitleTransfer({ ...payload, id: payload.id ?? generateId('subtitle-transfer'), language: payload.language ?? 'auto', createdAt: new Date().toISOString() });
     setActiveTab('listening');
-  }, [subtitleTransfer]);
-  const readSubtitleTransfer = useCallback(async (id: string) => subtitleTransferContentRef.current.get(id) ?? null, []);
-  const clearSubtitleTransfer = useCallback(() => {
-    if (subtitleTransfer) subtitleTransferContentRef.current.delete(subtitleTransfer.id);
-    setSubtitleTransfer(null);
-  }, [subtitleTransfer]);
+  }, []);
+  const clearSubtitleTransfer = useCallback(() => setSubtitleTransfer(null), []);
 
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_USER_SETTINGS);
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
@@ -1333,17 +1321,14 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
   );
 
   const importSubtitleFileForMaterial = useCallback(
-    async (materialId: string, file: Pick<File, 'name' | 'size' | 'text'>, languageChoice: 'auto' | 'ja' | 'en' = 'auto', transferId?: string): Promise<boolean> => {
+    async (materialId: string, file: File, languageChoice: 'auto' | 'ja' | 'en' = 'auto', transferId?: string): Promise<boolean> => {
       const mat = materialsRef.current.find((m) => m.id === materialId);
       if (!mat) return false;
-      if (transferId && importingTransferIdsRef.current.has(transferId)) {
-        pushToast({ type: 'info', title: 'Subtitle import in progress', description: 'This transfer is already being saved.' });
-        return false;
-      }
       if (transferId && transcripts.some((transcript) => transcript.sourceTransferId === transferId)) {
         pushToast({ type: 'info', title: 'Subtitle already imported', description: 'This transfer has already been saved.' });
         return true;
       }
+
       if (file.size > 2 * 1024 * 1024) {
         pushToast({
           type: 'error',
@@ -1352,7 +1337,6 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
         });
         return false;
       }
-      if (transferId) importingTransferIdsRef.current.add(transferId);
 
       patchMaterialStatus(mat.id, {
         transcriptStatus: 'validating',
@@ -1362,8 +1346,6 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
 
       try {
         const rawText = await file.text();
-        // Let the status update paint before parsing a large subtitle on the main thread.
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         const { format, items: parsedItems } = parseTranscriptImportFile(rawText, file.name);
         const detectedJapanese = /[\u3040-\u30ff\u4e00-\u9fff]/.test(rawText);
         const detectedEnglish = /[A-Za-z]/.test(rawText);
@@ -1397,16 +1379,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
         let enrichedMap = new Map<string, { hiragana: string; romaji: string; burmese: string }>();
         if (language === 'ja') {
           try {
-            const localReadings: Awaited<ReturnType<typeof batchConvertJapaneseToHiragana>> = [];
-            const chunkSize = 40;
-            for (let offset = 0; offset < items.length; offset += chunkSize) {
-              localReadings.push(
-                ...await batchConvertJapaneseToHiragana(items.slice(offset, offset + chunkSize).map((c) => c.text))
-              );
-              if (offset + chunkSize < items.length) {
-                await new Promise<void>((resolve) => setTimeout(resolve, 0));
-              }
-            }
+            const localReadings = await batchConvertJapaneseToHiragana(items.map((c) => c.text));
             items.forEach((item, idx) => {
               enrichedMap.set(item.id, {
                 hiragana: localReadings[idx]?.hiragana || '',
@@ -1495,8 +1468,6 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
         });
         pushToast({ type: 'error', title: 'Transcript import failed', description: msg });
         return false;
-      } finally {
-        if (transferId) importingTransferIdsRef.current.delete(transferId);
       }
     },
     [patchMaterialStatus, pushToast, transcripts]
@@ -2019,7 +1990,6 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
         setSelectedMaterialId,
         subtitleTransfer,
         sendSubtitleToListening,
-        readSubtitleTransfer,
         clearSubtitleTransfer,
         shadowingMaterialSelected,
         setShadowingMaterialSelected,

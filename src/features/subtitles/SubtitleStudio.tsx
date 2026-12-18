@@ -728,17 +728,11 @@ export function SubtitleStudio() {
     }
   };
 
-  const handleSendToListening = async () => {
+  const handleSendToListening = () => {
     if (!exportPreviewText.trim() || !(exportFormat.endsWith('.srt') || exportFormat.endsWith('.vtt'))) return;
     const fileName = getExportFileName(exportFormat);
     let hash = 2166136261;
-    for (let offset = 0; offset < exportPreviewText.length; offset += 65536) {
-      const end = Math.min(offset + 65536, exportPreviewText.length);
-      for (let index = offset; index < end; index += 1) {
-        hash = Math.imul(hash ^ exportPreviewText.charCodeAt(index), 16777619);
-      }
-      if (end < exportPreviewText.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    }
+    for (let i = 0; i < exportPreviewText.length; i += 1) hash = Math.imul(hash ^ exportPreviewText.charCodeAt(i), 16777619);
     const hasJapanese = segments.some((segment) => /[\u3040-\u30ff\u3400-\u9fff]/.test(segment.japanese));
     const hasEnglish = segments.some((segment) => /[A-Za-z]/.test(segment.japanese));
     sendSubtitleToListening({ id: `${projectId}:${exportFormat}:${(hash >>> 0).toString(36)}`, content: exportPreviewText, fileName, language: hasJapanese && hasEnglish ? 'auto' : hasJapanese ? 'ja' : 'en' });
