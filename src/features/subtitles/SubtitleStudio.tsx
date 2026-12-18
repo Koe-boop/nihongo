@@ -117,18 +117,15 @@ export function SubtitleStudio() {
   const { pushToast } = useToast();
 
   const [activeStep, setActiveStep] = useState<StudioStep>('import');
-  const [isSendingToListening, setIsSendingToListening] = useState(false);
   const [projectId, setProjectId] = useState<string>(() => generateId('subproj'));
   const [projectTitle, setProjectTitle] = useState<string>('Untitled Subtitle Project');
   const [projectCreatedAt, setProjectCreatedAt] = useState<string>(() => new Date().toISOString());
 
   // Step 1: Import State
   const [jpRawText, setJpRawText] = useState('');
-  const [jpParseText, setJpParseText] = useState('');
   const [jpFileName, setJpFileName] = useState('');
   const [jpEncoding, setJpEncoding] = useState<SubtitleEncodingInfo | null>(null);
   const [mmRawText, setMmRawText] = useState('');
-  const [mmParseText, setMmParseText] = useState('');
   const [mmFileName, setMmFileName] = useState('');
   const [mmEncoding, setMmEncoding] = useState<SubtitleEncodingInfo | null>(null);
 
@@ -193,25 +190,15 @@ export function SubtitleStudio() {
   }, []);
 
   // Parsed preview cues from Step 1
-  useEffect(() => {
-    const timer = window.setTimeout(() => setJpParseText(jpRawText), 250);
-    return () => window.clearTimeout(timer);
-  }, [jpRawText]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setMmParseText(mmRawText), 250);
-    return () => window.clearTimeout(timer);
-  }, [mmRawText]);
-
   const parsedJp = useMemo(() => {
-    if (!jpParseText.trim()) return { format: 'srt' as const, cues: [] as RawSubtitleCue[], warnings: [] as string[] };
-    return parseSubtitleDocument(jpParseText, jpFileName);
-  }, [jpFileName, jpParseText]);
+    if (!jpRawText.trim()) return { format: 'srt' as const, cues: [] as RawSubtitleCue[], warnings: [] as string[] };
+    return parseSubtitleDocument(jpRawText, jpFileName);
+  }, [jpFileName, jpRawText]);
 
   const parsedMm = useMemo(() => {
-    if (!mmParseText.trim()) return { format: 'srt' as const, cues: [] as RawSubtitleCue[], warnings: [] as string[] };
-    return parseSubtitleDocument(mmParseText, mmFileName);
-  }, [mmFileName, mmParseText]);
+    if (!mmRawText.trim()) return { format: 'srt' as const, cues: [] as RawSubtitleCue[], warnings: [] as string[] };
+    return parseSubtitleDocument(mmRawText, mmFileName);
+  }, [mmFileName, mmRawText]);
 
   const commitSegments = useCallback(
     (updater: SubtitleSegment[] | ((prev: SubtitleSegment[]) => SubtitleSegment[])) => {
@@ -365,9 +352,7 @@ export function SubtitleStudio() {
 
   const runSmartMerge = useCallback(
     (advanceToNextStep = false) => {
-      const currentJp = jpParseText === jpRawText ? parsedJp : parseSubtitleDocument(jpRawText, jpFileName);
-      const currentMm = mmParseText === mmRawText ? parsedMm : parseSubtitleDocument(mmRawText, mmFileName);
-      if (currentJp.cues.length === 0 && currentMm.cues.length === 0) {
+      if (parsedJp.cues.length === 0 && parsedMm.cues.length === 0) {
         pushToast({
           type: 'warning',
           title: 'No subtitles to merge',
@@ -376,7 +361,7 @@ export function SubtitleStudio() {
         return;
       }
 
-      const result = mergeSubtitles(currentJp.cues, currentMm.cues, {
+      const result = mergeSubtitles(parsedJp.cues, parsedMm.cues, {
         toleranceSeconds,
         burmeseOffsetSeconds,
       });
@@ -391,10 +376,10 @@ export function SubtitleStudio() {
       });
 
       if (advanceToNextStep) {
-        setActiveStep(currentJp.cues.length > 0 ? 'merge' : 'edit');
+        setActiveStep(parsedJp.cues.length > 0 ? 'merge' : 'edit');
       }
     },
-    [burmeseOffsetSeconds, commitSegments, jpFileName, jpParseText, jpRawText, mmFileName, mmParseText, mmRawText, parsedJp, parsedMm, pushToast, toleranceSeconds]
+    [burmeseOffsetSeconds, commitSegments, parsedJp.cues, parsedMm.cues, pushToast, toleranceSeconds]
   );
 
   const handleLoadSampleLesson = () => {
@@ -744,25 +729,20 @@ export function SubtitleStudio() {
   };
 
   const handleSendToListening = async () => {
-    if (isSendingToListening || !exportPreviewText.trim() || !(exportFormat.endsWith('.srt') || exportFormat.endsWith('.vtt'))) return;
-    setIsSendingToListening(true);
-    try {
-      const fileName = getExportFileName(exportFormat);
-      let hash = 2166136261;
-      for (let offset = 0; offset < exportPreviewText.length; offset += 65536) {
-        const end = Math.min(offset + 65536, exportPreviewText.length);
-        for (let index = offset; index < end; index += 1) {
-          hash = Math.imul(hash ^ exportPreviewText.charCodeAt(index), 16777619);
-        }
-        if (end < exportPreviewText.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (!exportPreviewText.trim() || !(exportFormat.endsWith('.srt') || exportFormat.endsWith('.vtt'))) return;
+    const fileName = getExportFileName(exportFormat);
+    let hash = 2166136261;
+    for (let offset = 0; offset < exportPreviewText.length; offset += 65536) {
+      const end = Math.min(offset + 65536, exportPreviewText.length);
+      for (let index = offset; index < end; index += 1) {
+        hash = Math.imul(hash ^ exportPreviewText.charCodeAt(index), 16777619);
       }
-      const hasJapanese = segments.some((segment) => /[\u3040-\u30ff\u3400-\u9fff]/.test(segment.japanese));
-      const hasEnglish = segments.some((segment) => /[A-Za-z]/.test(segment.japanese));
-      sendSubtitleToListening({ id: `${projectId}:${exportFormat}:${(hash >>> 0).toString(36)}`, content: exportPreviewText, fileName, language: hasJapanese && hasEnglish ? 'auto' : hasJapanese ? 'ja' : 'en' });
-      pushToast({ type: 'success', title: 'Sent to Listening Studio', description: `${fileName} is ready to review and save.` });
-    } finally {
-      setIsSendingToListening(false);
+      if (end < exportPreviewText.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
+    const hasJapanese = segments.some((segment) => /[\u3040-\u30ff\u3400-\u9fff]/.test(segment.japanese));
+    const hasEnglish = segments.some((segment) => /[A-Za-z]/.test(segment.japanese));
+    sendSubtitleToListening({ id: `${projectId}:${exportFormat}:${(hash >>> 0).toString(36)}`, content: exportPreviewText, fileName, language: hasJapanese && hasEnglish ? 'auto' : hasJapanese ? 'ja' : 'en' });
+    pushToast({ type: 'success', title: 'Sent to Listening Studio', description: `${fileName} is ready to review and save.` });
   };
 
   const overlayPositionClass =
@@ -2323,11 +2303,11 @@ export function SubtitleStudio() {
                   <button
                     type="button"
                     onClick={handleSendToListening}
-                    disabled={!exportPreviewText.trim() || isSendingToListening}
+                    disabled={!exportPreviewText.trim()}
                     className="min-h-[44px] w-full sm:w-auto max-w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold text-center"
                   >
                     <Send className="w-4 h-4 shrink-0" />
-                    <span className="break-words">{isSendingToListening ? 'Preparing transcript…' : 'Send to Listening Studio'}</span>
+                    <span className="break-words">Send to Listening Studio</span>
                   </button>
                 )}
               </div>
