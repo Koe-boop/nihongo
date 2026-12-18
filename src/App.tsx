@@ -1,21 +1,21 @@
 import { AlertCircle } from 'lucide-react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { ToastContainer } from './components/ui/ToastContainer';
 import { AuthView } from './features/auth/AuthView';
-const HomeDashboard = lazy(() => import('./features/home/HomeDashboard').then((m) => ({ default: m.HomeDashboard })));
-const KaiwaStudio = lazy(() => import('./features/kaiwa/KaiwaStudio').then((m) => ({ default: m.KaiwaStudio })));
-const ListeningStudio = lazy(() => import('./features/listening/ListeningStudio').then((m) => ({ default: m.ListeningStudio })));
-const PracticeHub = lazy(() => import('./features/practice/PracticeHub').then((m) => ({ default: m.PracticeHub })));
-const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
-const SubtitleStudio = lazy(() => import('./features/subtitles/SubtitleStudio').then((m) => ({ default: m.SubtitleStudio })));
-const VocabularyStudio = lazy(() => import('./features/vocabulary/VocabularyStudio').then((m) => ({ default: m.VocabularyStudio })));
+import { HomeDashboard } from './features/home/HomeDashboard';
+import { KaiwaStudio } from './features/kaiwa/KaiwaStudio';
+import { ListeningStudio } from './features/listening/ListeningStudio';
+import { PracticeHub } from './features/practice/PracticeHub';
+import { SettingsPage } from './features/settings/SettingsPage';
+import { SubtitleStudio } from './features/subtitles/SubtitleStudio';
+import { VocabularyStudio } from './features/vocabulary/VocabularyStudio';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 import { NihongoStoreProvider, useNihongoStore } from './hooks/useNihongoStore';
 import { SyncProvider } from './hooks/useSync';
 import { ToastProvider } from './hooks/useToast';
 import { LocalWorkspaceBinding, syncMetaDb } from './database/syncMetaDb';
-const DataMigrationPanel = lazy(() => import('./components/sync/DataMigrationPanel').then((m) => ({ default: m.DataMigrationPanel })));
+import { DataMigrationPanel } from './components/sync/DataMigrationPanel';
 
 function WorkspaceRouter() {
   const { isReady, loadError, activeTab, setActiveTab } = useNihongoStore();
@@ -121,7 +121,7 @@ function WorkspaceRouter() {
               Your existing local learning workspace is in guest/legacy mode. It will remain unchanged and unavailable to cloud sync until you explicitly create a verified backup, complete the import assessment, and finish integrity verification.
             </section>
           )}
-          {!assignedElsewhere && workspaceBindingLoaded && <Suspense fallback={<p className="text-sm text-slate-500">Loading data tools…</p>}><DataMigrationPanel /></Suspense>}
+          {!assignedElsewhere && workspaceBindingLoaded && <DataMigrationPanel />}
         </div>
       </AppShell>
     );
@@ -129,16 +129,14 @@ function WorkspaceRouter() {
 
   return (
     <AppShell>
-      <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Loading studio…</div>}>
-        {activeTab === 'home' && <HomeDashboard />}
-        {activeTab === 'listening' && <ListeningStudio />}
-        {activeTab === 'practice' && <PracticeHub />}
-        {activeTab === 'vocabulary' && <VocabularyStudio />}
-        {activeTab === 'subtitles' && <SubtitleStudio />}
-        {activeTab === 'kaiwa' && <KaiwaStudio />}
-        {activeTab === 'settings' && <SettingsPage />}
-        {activeTab === 'account' && <AuthView />}
-      </Suspense>
+      {activeTab === 'home' && <HomeDashboard />}
+      {activeTab === 'listening' && <ListeningStudio />}
+      {activeTab === 'practice' && <PracticeHub />}
+      {activeTab === 'vocabulary' && <VocabularyStudio />}
+      {activeTab === 'subtitles' && <SubtitleStudio />}
+      {activeTab === 'kaiwa' && <KaiwaStudio />}
+      {activeTab === 'settings' && <SettingsPage />}
+      {activeTab === 'account' && <AuthView />}
     </AppShell>
   );
 }
