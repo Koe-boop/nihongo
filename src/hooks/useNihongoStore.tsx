@@ -11,6 +11,7 @@ import { createDefaultProgress, DEFAULT_USER_SETTINGS } from '../database/seed';
 import {
   checkServerMediaExists,
   deleteServerMedia,
+  enrichSubtitleSentences,
   fetchYouTubeMetadata,
   mergeVideoJobTranscript,
   prepareVideoTranscriptionJob,
@@ -1376,10 +1377,29 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
           );
         }
 
+        patchMaterialStatus(mat.id, {
+          transcriptStatus: 'translating',
+          transcriptStatusMessage: `Generating Hiragana, Romaji & Burmese for ${items.length} lines...`,
+        });
+
         let enrichedMap = new Map<string, { hiragana: string; romaji: string; burmese: string }>();
-        if (language === 'ja') {
+        let partialWarning: string | null = null;
+        try {
+          const enriched = await enrichSubtitleSentences(
+            items.map((c) => ({ id: c.id, japanese: c.text })), language
+          );
+          for (const row of enriched) {
+            enrichedMap.set(row.id, {
+              hiragana: row.hiragana,
+              romaji: row.romaji,
+              burmese: row.burmese,
+            });
+          }
+        } catch (err) {
+          partialWarning = err instanceof Error ? err.message : 'Gemini translation unavailable';
+          // Offline fallback: still generate accurate word-level Hiragana locally via Kuromoji
           try {
-            const localReadings = await batchConvertJapaneseToHiragana(items.map((c) => c.text));
+            const localReadings = language === 'ja' ? await batchConvertJapaneseToHiragana(items.map((c) => c.text)) : [];
             items.forEach((item, idx) => {
               enrichedMap.set(item.id, {
                 hiragana: localReadings[idx]?.hiragana || '',
@@ -1388,7 +1408,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
               });
             });
           } catch {
-            // Preserve the imported Japanese text if the local reading dictionary is unavailable.
+            // Keep partial transcript cleanly even if dictionary fails to load
           }
         }
 
@@ -1445,18 +1465,26 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
                 ? Math.ceil(lastEnd)
                 : 0,
           transcriptStatus: 'completed',
-          transcriptStatusMessage: hasAnyTimestamp
-            ? `${sentences.length} synchronized subtitle sentences ready`
-            : `${sentences.length} text sentences ready (untimed .TXT)`,
+          transcriptStatusMessage: partialWarning
+            ? `${sentences.length} lines loaded (translation partial)`
+            : hasAnyTimestamp
+              ? `${sentences.length} synchronized subtitle sentences ready`
+              : `${sentences.length} text sentences ready (untimed .TXT)`,
           transcriptError: undefined,
         });
 
         pushToast({
-          type: 'success',
-          title: hasAnyTimestamp ? 'Subtitles synchronized' : 'Transcript imported',
-          description: hasAnyTimestamp
-            ? `${sentences.length} timed lines ready for Listening & Shadowing.`
-            : `${sentences.length} untimed .TXT sentences saved.`,
+          type: partialWarning ? 'warning' : 'success',
+          title: partialWarning
+            ? 'Transcript imported (translation partial)'
+            : hasAnyTimestamp
+              ? 'Subtitles synchronized'
+              : 'Transcript imported',
+          description:
+            partialWarning ||
+            (hasAnyTimestamp
+              ? `${sentences.length} timed lines ready for Listening & Shadowing.`
+              : `${sentences.length} untimed .TXT sentences translated and saved.`),
         });
         return true;
       } catch (err) {
