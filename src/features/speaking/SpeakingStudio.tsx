@@ -390,7 +390,7 @@ export function SpeakingStudio() {
       {/* Recorder & Comparison Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Microphone Studio */}
-        <section className="lg:col-span-5 rounded-3xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-6 flex flex-col items-center text-center space-y-5">
+        <section className="lg:col-span-12 rounded-3xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-6 flex flex-col items-center text-center space-y-5">
           <div className="space-y-1">
             <h3 className="text-base font-semibold text-[#172033] dark:text-slate-100">
               Voice Recorder
@@ -469,7 +469,7 @@ export function SpeakingStudio() {
           )}
         </section>
 
-        {/* Comparison & Results Architecture */}
+        {false && (
         <section className="lg:col-span-7 rounded-3xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-5">
           <SectionHeader
             title="Comparison & Feedback Workspace"
@@ -544,7 +544,7 @@ export function SpeakingStudio() {
               </div>
             )}
 
-            {aiEvaluation ? (
+            {aiEvaluation && (
               <div className="space-y-3">
                 <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 p-3.5 flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
@@ -552,36 +552,36 @@ export function SpeakingStudio() {
                       What Gemini Heard
                     </p>
                     <p className="font-jp text-sm sm:text-base font-semibold text-[#172033] dark:text-slate-100">
-                      {aiEvaluation.heardJapanese || '—'}
+                      {aiEvaluation!.heardJapanese || '—'}
                     </p>
-                    {aiEvaluation.heardHiragana && (
+                    {aiEvaluation!.heardHiragana && (
                       <p className="font-jp text-xs text-[#2563EB] dark:text-[#38BDF8]">
-                        {aiEvaluation.heardHiragana}
+                        {aiEvaluation!.heardHiragana}
                       </p>
                     )}
                   </div>
                   <div className="inline-flex items-center gap-1.5 text-xs font-semibold">
                     <CheckCircle2
                       className={`w-4 h-4 ${
-                        aiEvaluation.matchLevel === 'accurate'
+                        aiEvaluation!.matchLevel === 'accurate'
                           ? 'text-[#16A34A]'
-                          : aiEvaluation.matchLevel === 'close'
+                          : aiEvaluation!.matchLevel === 'close'
                             ? 'text-[#0EA5E9]'
                             : 'text-amber-500'
                       }`}
                     />
                     <span
                       className={
-                        aiEvaluation.matchLevel === 'accurate'
+                        aiEvaluation!.matchLevel === 'accurate'
                           ? 'text-[#16A34A] dark:text-emerald-400'
-                          : aiEvaluation.matchLevel === 'close'
+                          : aiEvaluation!.matchLevel === 'close'
                             ? 'text-[#0284C7] dark:text-[#38BDF8]'
                             : 'text-amber-700 dark:text-amber-300'
                       }
                     >
-                      {aiEvaluation.matchLevel === 'accurate'
+                      {aiEvaluation!.matchLevel === 'accurate'
                         ? 'Accurate Pronunciation'
-                        : aiEvaluation.matchLevel === 'close'
+                        : aiEvaluation!.matchLevel === 'close'
                           ? 'Close — Minor Refinement'
                           : 'Needs More Practice'}
                     </span>
@@ -594,7 +594,7 @@ export function SpeakingStudio() {
                       Pronunciation &amp; Rhythm
                     </p>
                     <p className="text-[#172033]/85 dark:text-slate-300 leading-relaxed">
-                      {aiEvaluation.pronunciationFeedback}
+                      {aiEvaluation!.pronunciationFeedback}
                     </p>
                   </div>
                   <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/60 p-3.5 space-y-1">
@@ -602,27 +602,27 @@ export function SpeakingStudio() {
                       Grammar &amp; Register
                     </p>
                     <p className="text-[#172033]/85 dark:text-slate-300 leading-relaxed">
-                      {aiEvaluation.grammarFeedback}
+                      {aiEvaluation!.grammarFeedback}
                     </p>
                   </div>
                 </div>
 
-                {(aiEvaluation.naturalSuggestion || aiEvaluation.burmeseExplanation) && (
+                {(aiEvaluation!.naturalSuggestion || aiEvaluation!.burmeseExplanation) && (
                   <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/60 p-3.5 space-y-2 text-xs">
-                    {aiEvaluation.naturalSuggestion && (
+                    {aiEvaluation!.naturalSuggestion && (
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <span className="font-semibold text-[#172033] dark:text-slate-200">
                             Natural Expression:{' '}
                           </span>
                           <span className="font-jp font-semibold text-[#2563EB] dark:text-[#38BDF8]">
-                            {aiEvaluation.naturalSuggestion}
+                            {aiEvaluation!.naturalSuggestion}
                           </span>
                         </div>
                         {isSpeechSynthesisAvailable() && (
                           <button
                             type="button"
-                            onClick={() => speakJapaneseText(aiEvaluation.naturalSuggestion, 0.9)}
+                            onClick={() => speakJapaneseText(aiEvaluation!.naturalSuggestion, 0.9)}
                             className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[#2563EB] dark:text-[#38BDF8] font-medium whitespace-nowrap"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
@@ -631,44 +631,18 @@ export function SpeakingStudio() {
                         )}
                       </div>
                     )}
-                    {aiEvaluation.burmeseExplanation && (
+                    {aiEvaluation!.burmeseExplanation && (
                       <p className="font-mm text-xs sm:text-sm text-[#172033]/90 dark:text-slate-200 leading-relaxed">
-                        {aiEvaluation.burmeseExplanation}
+                        {aiEvaluation!.burmeseExplanation}
                       </p>
                     )}
                   </div>
                 )}
               </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/60 p-3 space-y-1">
-                  <p className="font-semibold text-[#172033] dark:text-slate-200">
-                    Pronunciation Check
-                  </p>
-                  <p className="text-[#64748B] dark:text-slate-400">
-                    Record your voice first, then click Analyze My Pronunciation for vowel length, mora timing, and clarity tips.
-                  </p>
-                </div>
-                <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/60 p-3 space-y-1">
-                  <p className="font-semibold text-[#172033] dark:text-slate-200">
-                    Grammar &amp; Register
-                  </p>
-                  <p className="text-[#64748B] dark:text-slate-400">
-                    Checks particles, natural expressions, and polite or casual Japanese usage.
-                  </p>
-                </div>
-                <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/60 p-3 space-y-1">
-                  <p className="font-semibold text-[#172033] dark:text-slate-200">
-                    Honest Feedback
-                  </p>
-                  <p className="text-[#64748B] dark:text-slate-400">
-                    Grounded directly in your audio recording—no synthetic percentage scores.
-                  </p>
-                </div>
-              </div>
             )}
           </div>
         </section>
+        )}
       </div>
 
       {/* Saved Recordings */}

@@ -68,7 +68,7 @@ import {
   SUBTITLE_EXPORT_OPTIONS,
 } from '../../utils/subtitleStudioEngine';
 
-type StudioStep = 'import' | 'merge' | 'hiragana' | 'edit' | 'preview' | 'export';
+type StudioStep = 'import' | 'merge' | 'hiragana' | 'edit' | 'export';
 
 interface HistoryState {
   past: SubtitleSegment[][];
@@ -81,8 +81,7 @@ const WORKFLOW_STEPS: { id: StudioStep; num: string; label: string }[] = [
   { id: 'merge', num: '02', label: 'Merge' },
   { id: 'hiragana', num: '03', label: 'Hiragana' },
   { id: 'edit', num: '04', label: 'Editor' },
-  { id: 'preview', num: '05', label: 'Video Sync' },
-  { id: 'export', num: '06', label: 'Export' },
+  { id: 'export', num: '05', label: 'Export' },
 ];
 
 const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5] as const;
@@ -278,8 +277,8 @@ export function SubtitleStudio() {
   }, [currentTime, segments]);
 
   useEffect(() => {
-    if (autoScrollCue && activeCueItemRef.current && activeStep === 'preview') {
-      activeCueItemRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (false && autoScrollCue) {
+      activeCueItemRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }, [activeSegment?.id, activeStep, autoScrollCue]);
 
@@ -864,6 +863,16 @@ export function SubtitleStudio() {
       {/* STEP 1: IMPORT SUBTITLES */}
       {activeStep === 'import' && (
         <section className="space-y-6">
+          <div className="sticky top-2 z-10 flex justify-end">
+            <button
+              type="button"
+              onClick={() => runSmartMerge(true)}
+              className="min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold shadow-sm"
+            >
+              <Check className="w-4 h-4" />
+              <span>Confirm</span>
+            </button>
+          </div>
           {/* Combined Quick Upload Bar */}
           <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -1015,20 +1024,6 @@ export function SubtitleStudio() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => runSmartMerge(true)}
-              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"
-            >
-              <Merge className="w-4 h-4" />
-              <span>
-                {parsedJp.cues.length > 0 && parsedMm.cues.length > 0
-                  ? 'Merge Japanese & Burmese Tracks'
-                  : 'Process Imported Track'}
-              </span>
-            </button>
-          </div>
         </section>
       )}
 
@@ -1595,7 +1590,7 @@ export function SubtitleStudio() {
                         type="button"
                         onClick={() => {
                           seekToTime(seg.startTime, true);
-                          setActiveStep('preview');
+                          setActiveStep('export');
                         }}
                         className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#2563EB]/10 dark:bg-[#38BDF8]/15 text-[#2563EB] dark:text-[#38BDF8] text-xs font-semibold hover:bg-[#2563EB]/20 whitespace-nowrap"
                       >
@@ -1748,7 +1743,7 @@ export function SubtitleStudio() {
       )}
 
       {/* STEP 5: VIDEO PREVIEW & SYNCHRONIZATION + DISPLAY SETTINGS */}
-      {activeStep === 'preview' && (
+      {false && (
         <section className="space-y-6">
           {/* Video Source Selector */}
           <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1801,7 +1796,7 @@ export function SubtitleStudio() {
                 {videoSourceType === 'youtube' && youtubeVideoId ? (
                   <YouTubeSyncPlayer
                     ref={youtubePlayerRef}
-                    videoId={youtubeVideoId}
+                    videoId={youtubeVideoId ?? ''}
                     playbackRate={playbackRate}
                     onTimeUpdate={(t, d, playing) => {
                       setCurrentTime(t);
@@ -1815,7 +1810,7 @@ export function SubtitleStudio() {
                 ) : videoSourceType === 'local' && localVideoUrl ? (
                   <video
                     ref={localVideoRef}
-                    src={localVideoUrl}
+                    src={localVideoUrl ?? undefined}
                     controls
                     playsInline
                     onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
@@ -1854,7 +1849,7 @@ export function SubtitleStudio() {
                           lineHeight: displaySettings.lineSpacing,
                         }}
                       >
-                        {displaySettings.showJapanese && activeSegment.japanese.trim() && (
+                        {displaySettings.showJapanese && activeSegment?.japanese.trim() && (
                           <p
                             className="font-jp font-semibold"
                             style={{
@@ -1862,10 +1857,10 @@ export function SubtitleStudio() {
                               color: displaySettings.japaneseColor,
                             }}
                           >
-                            {activeSegment.japanese}
+                            {activeSegment?.japanese}
                           </p>
                         )}
-                        {displaySettings.showHiragana && activeSegment.hiragana.trim() && (
+                        {displaySettings.showHiragana && activeSegment?.hiragana.trim() && (
                           <p
                             className="font-jp mt-0.5"
                             style={{
@@ -1873,10 +1868,10 @@ export function SubtitleStudio() {
                               color: displaySettings.hiraganaColor,
                             }}
                           >
-                            {activeSegment.hiragana}
+                            {activeSegment?.hiragana}
                           </p>
                         )}
-                        {displaySettings.showBurmese && activeSegment.burmese.trim() && (
+                        {displaySettings.showBurmese && activeSegment?.burmese.trim() && (
                           <p
                             className="font-mm mt-1"
                             style={{
@@ -1884,7 +1879,7 @@ export function SubtitleStudio() {
                               color: displaySettings.burmeseColor,
                             }}
                           >
-                            {activeSegment.burmese}
+                            {activeSegment?.burmese}
                           </p>
                         )}
                       </div>
@@ -2298,7 +2293,17 @@ export function SubtitleStudio() {
                   <Download className="w-4 h-4" />
                   <span>Download {getExportFileName(exportFormat)}</span>
                 </button>
-                {(exportFormat.endsWith('.srt') || exportFormat.endsWith('.vtt')) && <button type="button" onClick={handleSendToListening} disabled={!exportPreviewText.trim()} className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold whitespace-nowrap"><Send className="w-4 h-4"/><span>Send to Listening Studio</span></button>}
+                {(exportFormat.endsWith('.srt') || exportFormat.endsWith('.vtt')) && (
+                  <button
+                    type="button"
+                    onClick={handleSendToListening}
+                    disabled={!exportPreviewText.trim()}
+                    className="min-h-[44px] w-full sm:w-auto max-w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold text-center"
+                  >
+                    <Send className="w-4 h-4 shrink-0" />
+                    <span className="break-words">Send to Listening Studio</span>
+                  </button>
+                )}
               </div>
             </div>
 

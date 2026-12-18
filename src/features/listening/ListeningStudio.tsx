@@ -46,7 +46,7 @@ import {
 } from '../../types';
 import { formatBytes, formatTime, parseYouTubeUrl } from '../../utils/format';
 import { findActiveSubtitleSentence } from '../../utils/subtitleSync';
-import { LyricsPanel } from './LyricsPanel';
+import { LyricsPanel, renderSynchronizedJapanese } from './LyricsPanel';
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const JLPT_LEVELS: JLPTLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
@@ -87,8 +87,8 @@ function VideoDetailPlayer({
   }, [activeSentenceId]);
 
   return (
-    <section className="flex-1 min-h-0 flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-[#0B1120] text-slate-100 shadow-xl">
-      <header className="shrink-0 flex items-center gap-3 border-b border-slate-800 px-3 py-3 sm:px-5">
+    <section className="h-full min-h-0 w-full flex flex-col overflow-hidden bg-[#0B1120] text-slate-100">
+      <header className="shrink-0 flex items-center gap-3 border-b border-slate-800 px-[max(12px,env(safe-area-inset-right))] py-[max(12px,env(safe-area-inset-top))] sm:px-5">
         <button type="button" onClick={onBack} aria-label="Back to Listening Studio" className="min-h-11 min-w-11 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 inline-flex items-center justify-center"><ArrowLeft className="w-5 h-5" /></button>
         <div className="min-w-0"><p className="text-[11px] font-medium text-sky-300">YouTube Listening</p><h1 className="truncate text-sm sm:text-base font-semibold">{material.title}</h1></div>
       </header>
@@ -112,7 +112,7 @@ function VideoDetailPlayer({
           const active = sentence.id === activeSentenceId;
           return <button key={sentence.id} ref={(el) => { if (el) rowsRef.current.set(sentence.id, el); else rowsRef.current.delete(sentence.id); }} type="button" onClick={() => onSentenceClick(sentence)} disabled={sentence.startTime === null || !Number.isFinite(sentence.startTime)} className={`block w-full rounded-xl border p-3.5 text-left transition-colors disabled:cursor-default ${active ? 'border-sky-400 bg-sky-400/10 ring-1 ring-sky-400/30' : 'border-slate-800 bg-slate-900/70 hover:border-slate-700'}`}>
             <div className="mb-2 text-[11px] font-mono text-slate-400">{sentence.startTime !== null ? formatTime(sentence.startTime) : 'Timestamp unavailable'}</div>
-            <p className="font-jp text-base sm:text-lg font-semibold leading-relaxed text-slate-100">{sentence.japanese}</p>
+            <p className="font-jp text-base sm:text-lg font-semibold leading-relaxed text-slate-100">{renderSynchronizedJapanese(sentence, active, currentTime)}</p>
             {sentence.hiragana && <p className="mt-1 font-jp text-sm leading-relaxed text-sky-300">{sentence.hiragana}</p>}
             {sentence.burmese && <p className="mt-1.5 font-mm text-sm leading-relaxed text-slate-300">{sentence.burmese}</p>}
           </button>;
@@ -187,6 +187,18 @@ export function ListeningStudio() {
   const [showTranscriptImport, setShowTranscriptImport] = useState(false);
   const [transferConflict, setTransferConflict] = useState(false);
   const [selectedSentenceId, setSelectedSentenceId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!detailPlayerOpen) return;
+    const stateKey = 'nihongo-transcript-player';
+    window.history.pushState({ [stateKey]: true }, '');
+    const handlePopState = () => setDetailPlayerOpen(false);
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (window.history.state?.[stateKey]) window.history.back();
+    };
+  }, [detailPlayerOpen]);
 
   const restoredPositionMaterialRef = useRef<string | null>(null);
 
@@ -495,7 +507,7 @@ export function ListeningStudio() {
 
   if (detailPlayerOpen && activeMaterial?.sourceType === 'youtube' && youtubeVideoId) {
     return (
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-[#080D18] p-2 sm:p-4 lg:p-6">
+      <div className="fixed inset-0 z-[100] h-[100dvh] w-screen overflow-hidden bg-[#080D18]">
         <VideoDetailPlayer
           key={activeMaterial.id}
           material={activeMaterial}
@@ -815,13 +827,23 @@ export function ListeningStudio() {
                       </div>
 
                       {activeMaterial.sourceType === 'youtube' && youtubeVideoId && (
-                        <button
-                          type="button"
-                          onClick={() => setDetailPlayerOpen(true)}
-                          className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border border-sky-400/40 bg-sky-500/10 hover:bg-sky-500/20 text-xs font-semibold text-sky-600 dark:text-sky-300 transition-colors whitespace-nowrap"
-                        >
-                          Transcript Player
-                        </button>
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setDetailPlayerOpen(true)}
+                            className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border border-sky-400/40 bg-sky-500/10 hover:bg-sky-500/20 text-xs font-semibold text-sky-600 dark:text-sky-300 transition-colors whitespace-nowrap"
+                          >
+                            Transcript Player
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleToggleAutoScroll}
+                            aria-pressed={autoScrollEnabled}
+                            className="min-h-[36px] inline-flex items-center px-2.5 py-1 rounded-xl border border-sky-400/30 bg-sky-500/10 text-[11px] font-semibold text-sky-600 dark:text-sky-300 whitespace-nowrap"
+                          >
+                            Auto Scroll: {autoScrollEnabled ? 'ON' : 'OFF'}
+                          </button>
+                        </div>
                       )}
                       {activeMaterial.sourceUrl && (
                         <a
@@ -1187,6 +1209,7 @@ export function ListeningStudio() {
               <LyricsPanel
                 transcriptId={activeTranscript?.id ?? null}
                 sentences={activeTranscript?.sentences ?? []}
+                currentTime={currentTime}
                 highlightedSentenceId={highlightedSentenceId}
                 activeTimeSentenceId={activeTimeSentenceId}
                 hasTimedSubtitles={hasTimedSubtitles}

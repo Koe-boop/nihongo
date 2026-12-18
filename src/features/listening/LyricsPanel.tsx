@@ -14,9 +14,43 @@ import {
   getDistanceFromContainerCenter,
 } from '../../utils/subtitleSync';
 
+export function renderSynchronizedJapanese(
+  sentence: TranscriptSentence,
+  isActive: boolean,
+  currentTime: number,
+) {
+  const text = sentence.japanese;
+  const chunks = text.match(/[\u30A0-\u30FF\u4E00-\u9FFF]+|[^\u30A0-\u30FF\u4E00-\u9FFF]+/g) ?? [text];
+  const highlightable = chunks
+    .map((chunk, index) => ({ chunk, index }))
+    .filter(({ chunk }) => /[\u30A0-\u30FF\u4E00-\u9FFF]/.test(chunk));
+
+  let activeChunkIndex = -1;
+  if (isActive && highlightable.length > 0) {
+    const start = sentence.startTime ?? 0;
+    const end = sentence.endTime ?? (sentence.startTime !== null ? sentence.startTime + 3 : start);
+    const progress = end > start ? Math.max(0, Math.min(1, (currentTime - start) / (end - start))) : 0;
+    activeChunkIndex = highlightable[Math.min(highlightable.length - 1, Math.floor(progress * highlightable.length))].index;
+  }
+
+  return chunks.map((chunk, index) =>
+    /[\u30A0-\u30FF\u4E00-\u9FFF]/.test(chunk) ? (
+      <span
+        key={`${sentence.id}-${index}`}
+        className={index === activeChunkIndex ? 'rounded-md bg-sky-400/35 text-sky-950 dark:text-sky-100 px-0.5' : undefined}
+      >
+        {chunk}
+      </span>
+    ) : (
+      <React.Fragment key={`${sentence.id}-${index}`}>{chunk}</React.Fragment>
+    ),
+  );
+}
+
 interface LyricsSentenceRowProps {
   sentence: TranscriptSentence;
   isActive: boolean;
+  currentTime: number;
   showJapanese: boolean;
   showHiragana: boolean;
   showRomaji: boolean;
@@ -30,6 +64,7 @@ interface LyricsSentenceRowProps {
 const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
   sentence,
   isActive,
+  currentTime,
   showJapanese,
   showHiragana,
   showRomaji,
@@ -115,44 +150,21 @@ const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
         </div>
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-2.5">
         {showJapanese && (
-          <div>
-            <span className="block text-[10px] uppercase tracking-wider font-medium text-[#64748B] dark:text-slate-400">
-              Japanese
-            </span>
-            <p className="font-jp text-base sm:text-[17px] font-semibold text-[#172033] dark:text-slate-100 leading-relaxed">
-              {sentence.japanese}
-            </p>
-          </div>
+          <p className="font-jp text-base sm:text-[17px] font-semibold text-[#172033] dark:text-slate-100 leading-relaxed">
+            {renderSynchronizedJapanese(sentence, isActive, currentTime)}
+          </p>
         )}
         {showHiragana && sentence.hiragana && (
-          <div>
-            <span className="block text-[10px] uppercase tracking-wider font-medium text-[#64748B] dark:text-slate-400">
-              Hiragana
-            </span>
-            <p className="font-jp text-xs sm:text-sm text-[#2563EB] dark:text-[#38BDF8] leading-relaxed">
-              {sentence.hiragana}
-            </p>
-          </div>
-        )}
-        {showRomaji && sentence.romaji && (
-          <div>
-            <span className="block text-[10px] uppercase tracking-wider font-medium text-[#64748B] dark:text-slate-400">
-              Romaji
-            </span>
-            <p className="text-xs text-[#64748B] dark:text-slate-400">{sentence.romaji}</p>
-          </div>
+          <p className="font-jp text-sm sm:text-[15px] text-sky-600 dark:text-sky-300 leading-relaxed">
+            {sentence.hiragana}
+          </p>
         )}
         {showBurmese && sentence.burmese && (
-          <div>
-            <span className="block text-[10px] uppercase tracking-wider font-medium text-[#64748B] dark:text-slate-400">
-              Burmese
-            </span>
-            <p className="font-mm text-sm text-[#172033] dark:text-slate-200 leading-relaxed">
-              {sentence.burmese}
-            </p>
-          </div>
+          <p className="font-mm text-sm sm:text-[15px] text-slate-700 dark:text-slate-200 leading-relaxed break-words">
+            {sentence.burmese}
+          </p>
         )}
       </div>
     </div>
@@ -162,6 +174,7 @@ const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
 export interface LyricsPanelProps {
   transcriptId: string | null;
   sentences: TranscriptSentence[];
+  currentTime: number;
   highlightedSentenceId: string | null;
   activeTimeSentenceId: string | null;
   hasTimedSubtitles: boolean;
@@ -187,6 +200,7 @@ export interface LyricsPanelProps {
 export const LyricsPanel = React.memo(function LyricsPanel({
   transcriptId,
   sentences,
+  currentTime,
   highlightedSentenceId,
   activeTimeSentenceId,
   hasTimedSubtitles,
@@ -416,7 +430,7 @@ export const LyricsPanel = React.memo(function LyricsPanel({
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="text-sm sm:text-base font-bold tracking-tight text-[#172033] dark:text-slate-100 truncate">
-              Synchronized Lyrics
+              Transcript
             </h2>
             {hasTranscript && (
               <span className="text-[11px] font-mono-tabular px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[#64748B] dark:text-slate-400 shrink-0">
@@ -432,26 +446,6 @@ export const LyricsPanel = React.memo(function LyricsPanel({
         <div className="flex items-center gap-1.5 overflow-x-auto lg:overflow-visible lg:flex-wrap pb-0.5 lg:pb-0">
           {hasTranscript && (
             <>
-              {[
-                { label: 'Japanese', active: showJapanese, toggle: onToggleJapanese },
-                { label: 'Hiragana', active: showHiragana, toggle: onToggleHiragana },
-                { label: 'Romaji', active: showRomaji, toggle: onToggleRomaji },
-                { label: 'Burmese', active: showBurmese, toggle: onToggleBurmese },
-              ].map((layer) => (
-                <button
-                  key={layer.label}
-                  type="button"
-                  onClick={layer.toggle}
-                  className={`min-h-[30px] sm:min-h-[32px] px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    layer.active
-                      ? 'bg-[#2563EB] text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-[#64748B] dark:text-slate-400 hover:text-[#172033] dark:hover:text-slate-200'
-                  }`}
-                >
-                  {layer.label}
-                </button>
-              ))}
-
               <button
                 type="button"
                 onClick={handleToggleAutoScrollClick}
@@ -553,6 +547,7 @@ export const LyricsPanel = React.memo(function LyricsPanel({
               key={sentence.id}
               sentence={sentence}
               isActive={highlightedSentenceId === sentence.id}
+              currentTime={currentTime}
               showJapanese={showJapanese}
               showHiragana={showHiragana}
               showRomaji={showRomaji}

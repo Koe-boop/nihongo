@@ -210,6 +210,7 @@ export interface Transcript {
   isSample: boolean;
   sentences: TranscriptSentence[];
   createdAt: string;
+  expiresAt?: string;
 }
 
 export interface VocabularyEntry {

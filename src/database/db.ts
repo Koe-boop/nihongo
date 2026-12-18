@@ -35,7 +35,7 @@ import {
 } from "./backupEngine";
 
 const DB_NAME = "nihongo_studio_db";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 export const STORES = {
   USER_SETTINGS: "userSettings",
@@ -161,6 +161,12 @@ class NihongoIndexedDB {
             keyPath: "id",
           });
           store.createIndex("materialId", "materialId", { unique: true });
+          store.createIndex("expiresAt", "expiresAt", { unique: false });
+        } else {
+          const store = tx?.objectStore(STORES.TRANSCRIPTS);
+          if (store && !Array.from(store.indexNames).includes("expiresAt")) {
+            store.createIndex("expiresAt", "expiresAt", { unique: false });
+          }
         }
         if (!db.objectStoreNames.contains(STORES.TRANSCRIPT_SENTENCES)) {
           const store = db.createObjectStore(STORES.TRANSCRIPT_SENTENCES, {
@@ -700,7 +706,17 @@ class NihongoIndexedDB {
 
   // Transcripts
   async getTranscripts(): Promise<Transcript[]> {
-    return this.getAll<Transcript>(STORES.TRANSCRIPTS);
+    const transcripts = await this.getAll<Transcript>(STORES.TRANSCRIPTS);
+    const now = Date.now();
+    const expired = transcripts.filter(
+      (transcript) =>
+        typeof transcript.expiresAt === "string" &&
+        Date.parse(transcript.expiresAt) <= now,
+    );
+    if (expired.length > 0) {
+      await this.deleteExpiredTranscripts(expired);
+    }
+    return transcripts.filter((transcript) => !expired.includes(transcript));
   }
 
   async getTranscriptSentences(
@@ -712,6 +728,33 @@ class NihongoIndexedDB {
     return all
       .filter((s) => s.transcriptId === transcriptId)
       .sort((a, b) => a.index - b.index);
+  }
+
+  private async deleteExpiredTranscripts(
+    transcripts: Transcript[],
+  ): Promise<void> {
+    const db = await this.open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(
+        [STORES.TRANSCRIPTS, STORES.TRANSCRIPT_SENTENCES],
+        "readwrite",
+      );
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+
+      const transcriptStore = tx.objectStore(STORES.TRANSCRIPTS);
+      const sentenceStore = tx.objectStore(STORES.TRANSCRIPT_SENTENCES);
+      for (const transcript of transcripts) {
+        transcriptStore.delete(transcript.id);
+        const sentenceRequest = sentenceStore
+          .index("transcriptId")
+          .getAllKeys(transcript.id);
+        sentenceRequest.onsuccess = () => {
+          for (const key of sentenceRequest.result) sentenceStore.delete(key);
+        };
+      }
+    });
   }
 
   async saveTranscript(transcript: Transcript): Promise<void> {

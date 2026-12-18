@@ -480,6 +480,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
           isSample: false,
           sentences,
           createdAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
         };
 
         await db.saveTranscript(transcript);

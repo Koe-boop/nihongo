@@ -91,7 +91,7 @@ export function HomeDashboard() {
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#0F172A]/90 via-[#172033]/75 to-[#1E3A8A]/55" />
 
-        <div className="relative z-10 p-6 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+        <div className="relative z-10 p-4 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-6">
           <div className="max-w-2xl space-y-3">
             <p className="text-xs font-medium text-sky-200 tracking-wide">
               {settings.japaneseLevel} · {settings.preferredTranslationLanguage} Support · {progress.streakDays}-Day Streak
@@ -236,7 +236,8 @@ export function HomeDashboard() {
         </div>
       </section>
 
-      {/* Quick Access Studios */}
+      {/* Home sections below are intentionally hidden by the compact mobile layout. */}
+      {false && (
       <section className="space-y-4">
         <SectionHeader
           title="Quick Access Studios"
@@ -325,10 +326,10 @@ export function HomeDashboard() {
           })}
         </div>
       </section>
+      )}
 
-      {/* Continue Learning & Daily Goals Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Continue Learning */}
+      <div className="grid grid-cols-1 gap-6 items-start">
+        {false && (
         <section className="lg:col-span-7 space-y-4">
           <SectionHeader
             title="Continue Learning"
@@ -386,6 +387,7 @@ export function HomeDashboard() {
             )}
           </div>
         </section>
+        )}
 
         {/* Daily Goals */}
         <section className="lg:col-span-5 space-y-4">
