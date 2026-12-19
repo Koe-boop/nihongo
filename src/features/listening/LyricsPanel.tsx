@@ -8,7 +8,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { isSpeechSynthesisAvailable, speakJapaneseText } from '../../services/audioEngine';
 import { TranscriptSentence } from '../../types';
-import { formatTime } from '../../utils/format';
+import { formatTranscriptTimeRange } from '../../utils/subtitleParser';
 import {
   computeCenteredScrollTop,
   getDistanceFromContainerCenter,
@@ -26,9 +26,11 @@ export function renderSynchronizedJapanese(
     .filter(({ chunk }) => /[\u30A0-\u30FF\u4E00-\u9FFF]/.test(chunk));
 
   let activeChunkIndex = -1;
-  if (isActive && highlightable.length > 0) {
-    const start = sentence.startTime ?? 0;
-    const end = sentence.endTime ?? (sentence.startTime !== null ? sentence.startTime + 3 : start);
+  if (isActive && highlightable.length > 0 &&
+      typeof sentence.startTime === 'number' && Number.isFinite(sentence.startTime) &&
+      typeof sentence.endTime === 'number' && Number.isFinite(sentence.endTime) && sentence.endTime > sentence.startTime) {
+    const start = sentence.startTime;
+    const end = sentence.endTime;
     const progress = end > start ? Math.max(0, Math.min(1, (currentTime - start) / (end - start))) : 0;
     activeChunkIndex = highlightable[Math.min(highlightable.length - 1, Math.floor(progress * highlightable.length))].index;
   }
@@ -74,7 +76,8 @@ const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
   onSelect,
   onSaveVocab,
 }: LyricsSentenceRowProps) {
-  const hasTiming = sentence.startTime !== null && sentence.endTime !== null;
+  const hasTiming = typeof sentence.startTime === 'number' && Number.isFinite(sentence.startTime) &&
+    typeof sentence.endTime === 'number' && Number.isFinite(sentence.endTime) && sentence.endTime > sentence.startTime;
   const ttsAvailable = isSpeechSynthesisAvailable();
 
   return (
@@ -105,7 +108,7 @@ const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
           <span className="text-xs font-mono-tabular text-[#64748B] dark:text-slate-400">
             {sentence.sentenceId} ·{' '}
             {hasTiming
-              ? `${formatTime(sentence.startTime)} – ${formatTime(sentence.endTime)}`
+              ? formatTranscriptTimeRange(sentence.startTime!, sentence.endTime!)
               : 'Timestamp unavailable'}
             {typeof sentence.confidence === 'number'
               ? ` · ${Math.round(sentence.confidence * 100)}% conf`
@@ -547,7 +550,8 @@ export const LyricsPanel = React.memo(function LyricsPanel({
               key={sentence.id}
               sentence={sentence}
               isActive={highlightedSentenceId === sentence.id}
-              currentTime={currentTime}
+              // Only the active row uses playback time for character highlighting.
+              currentTime={highlightedSentenceId === sentence.id ? currentTime : 0}
               showJapanese={showJapanese}
               showHiragana={showHiragana}
               showRomaji={showRomaji}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { TranscriptSentence } from '../src/types';
-import { parseSubtitleContent, parseTranscriptImportFile } from '../src/utils/subtitleParser';
+import { formatTranscriptTimeRange, parseSubtitleContent, parseTranscriptImportFile, serializeTranscriptForEditing } from '../src/utils/subtitleParser';
 import {
   computeCenteredScrollTop,
   findActiveSubtitleSentence,
@@ -33,14 +33,81 @@ function run() {
   {
     const sentences = [makeSentence('s1', 0, 5), makeSentence('s2', 5, 10)];
     const res = findActiveSubtitleSentence(sentences, 3, false);
-    assert.equal(res.hasTimedSubtitles, false);
-    assert.equal(res.activeSentenceId, null);
+    assert.equal(res.hasTimedSubtitles, true);
+    assert.equal(res.activeSentenceId, 's1');
 
     const untimed = [makeSentence('u1', null, null), makeSentence('u2', null, null)];
     const res2 = findActiveSubtitleSentence(untimed, 3, true);
     assert.equal(res2.hasTimedSubtitles, false);
     assert.equal(res2.activeSentenceId, null);
-    console.log('PASS: Unavailable timestamps safely disable sync');
+    console.log('PASS: Valid row timestamps remain syncable; untimed rows do not sync');
+  }
+
+  // 6. Multilingual cue import keeps one cue, timing and each language field separate.
+  {
+    const japanese = '\u4eca\u65e5\u306f\u52c9\u5f37\u3057\u307e\u3059\u3002';
+    const hiragana = '\u304d\u3087\u3046\u306f\u3079\u3093\u304d\u3087\u3046\u3057\u307e\u3059\u3002';
+    const burmese = '\u1012\u102e\u1014\u1031\u1037 \u1002\u102f\u1015\u103a\u1005\u102c';
+    const cue = `${japanese}\n${hiragana}\n${burmese}`;
+    const srt = parseTranscriptImportFile(`1\n00:00:02,120 --> 00:00:04,040\n${cue}\n`, 'lesson.srt');
+    assert.equal(srt.items.length, 1, 'one multiline cue stays one item');
+    assert.equal(srt.items[0].text, cue, 'cue line breaks stay intact in parser output');
+    assert.equal(srt.items[0].startTime, 2.12);
+    assert.equal(srt.items[0].endTime, 4.04);
+    assert.equal(srt.items[0].japanese, japanese);
+    assert.equal(srt.items[0].hiragana, hiragana);
+    assert.equal(srt.items[0].burmese, burmese);
+
+    const timestampedTxt = parseTranscriptImportFile(`00:00:02,120 --> 00:00:04,040\n${cue}\n`, 'pasted.txt');
+    assert.equal(timestampedTxt.items.length, 1);
+    assert.equal(timestampedTxt.items[0].startTime, 2.12);
+    assert.equal(timestampedTxt.items[0].burmese, burmese);
+
+    const vtt = parseTranscriptImportFile(`WEBVTT\n\n00:00:02.120 --> 00:00:04.040\n${cue}\n`, 'lesson.vtt');
+    assert.equal(vtt.format, 'vtt');
+    assert.equal(vtt.items.length, 1);
+    assert.equal(vtt.items[0].hiragana, hiragana);
+    assert.equal(vtt.items[0].endTime, 4.04);
+    console.log('PASS: SRT, VTT, timestamped TXT and multiline multilingual cues preserve one timed segment');
+  }
+
+  // 7. Edit/save serialization round-trips all three fields and does not fabricate missing times.
+  {
+    const original = [
+      { startTime: 2.12, endTime: 4.04, japanese: '\u4eca\u65e5\u306f', hiragana: '\u304d\u3087\u3046\u306f', burmese: '\u1019\u103c\u1014\u103a\u1019\u102c' },
+      { startTime: null, endTime: null, japanese: '\u7121\u6642\u523b', hiragana: '', burmese: '' },
+    ];
+    const edited = serializeTranscriptForEditing(original);
+    const parsed = parseTranscriptImportFile(edited, 'manual.txt');
+    assert.equal(parsed.items.length, 2);
+    assert.equal(parsed.items[0].startTime, 2.12);
+    assert.equal(parsed.items[0].endTime, 4.04);
+    assert.equal(parsed.items[0].japanese, original[0].japanese);
+    assert.equal(parsed.items[0].hiragana, original[0].hiragana);
+    assert.equal(parsed.items[0].burmese, original[0].burmese);
+    assert.equal(parsed.items[1].timestampsAvailable, false);
+    assert.equal(parsed.items[1].startTime, null);
+    assert.equal(formatTranscriptTimeRange(2.12, 4.04), '00:00:02,120 → 00:00:04,040');
+    console.log('PASS: Transcript edit round-trip and timestamp display preserve stored values');
+  }
+
+  // 8. Legacy rows with valid per-segment timing remain syncable despite stale aggregate flags.
+  {
+    const legacy = [makeSentence('legacy', 12, 14)];
+    assert.equal(findActiveSubtitleSentence(legacy, 13, false).activeSentenceId, 'legacy');
+    const incomplete = [makeSentence('incomplete', 12, null)];
+    assert.equal(findActiveSubtitleSentence(incomplete, 13, false).hasTimedSubtitles, false);
+    console.log('PASS: Legacy per-segment timestamps sync; incomplete timestamps are not fabricated');
+  }
+
+  // 9. A large transcript remains correct without requiring per-update sort/filter behavior.
+  {
+    const large = Array.from({ length: 20000 }, (_, index) =>
+      makeSentence(`large_${index}`, index * 2, index * 2 + 1)
+    );
+    assert.equal(findActiveSubtitleSentence(large, 19999, true).activeSentenceId, 'large_9999');
+    assert.equal(findActiveSubtitleSentence(large, 20001, true).activeSentenceId, 'large_10000');
+    console.log('PASS: 20,000-row transcript synchronization preserves seeking and gap behavior');
   }
 
   // 2. Standard SRT & VTT cue playback + forward/backward seek

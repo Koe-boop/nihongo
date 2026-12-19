@@ -16,90 +16,41 @@ export interface ActiveSubtitleMatch {
 export function findActiveSubtitleSentence(
   sentences: readonly TranscriptSentence[],
   currentTime: number,
-  timestampsAvailable?: boolean
+  _timestampsAvailable?: boolean
 ): ActiveSubtitleMatch {
-  if (!sentences || sentences.length === 0 || timestampsAvailable === false) {
-    return { activeSentenceId: null, hasTimedSubtitles: false };
-  }
-
-  const timed = sentences
-    .map((sentence, idx) => ({ sentence, idx }))
-    .filter(
-      ({ sentence }) =>
-        typeof sentence.startTime === 'number' &&
-        Number.isFinite(sentence.startTime) &&
-        sentence.startTime >= 0
-    );
-
-  if (timed.length === 0) {
+  if (!sentences || sentences.length === 0) {
     return { activeSentenceId: null, hasTimedSubtitles: false };
   }
 
   const safeTime = Number.isFinite(currentTime) && currentTime >= 0 ? currentTime : 0;
-
-  // Find all cues currently spanning safeTime (supports overlapping cues)
-  const activeMatches = timed.filter(({ sentence }) => {
-    const start = sentence.startTime as number;
-    const rawEnd = sentence.endTime;
-    const end =
-      typeof rawEnd === 'number' && Number.isFinite(rawEnd) && rawEnd > start
-        ? rawEnd
-        : start + 0.5;
-    return safeTime >= start && safeTime < end;
-  });
-
-  if (activeMatches.length > 0) {
-    activeMatches.sort((a, b) => {
-      const aStart = a.sentence.startTime as number;
-      const bStart = b.sentence.startTime as number;
-      if (bStart !== aStart) return bStart - aStart; // Latest start wins
-
-      const aEnd =
-        typeof a.sentence.endTime === 'number' && a.sentence.endTime > aStart
-          ? a.sentence.endTime
-          : aStart + 0.5;
-      const bEnd =
-        typeof b.sentence.endTime === 'number' && b.sentence.endTime > bStart
-          ? b.sentence.endTime
-          : bStart + 0.5;
-      const aDur = aEnd - aStart;
-      const bDur = bEnd - bStart;
-      if (aDur !== bDur) return aDur - bDur; // Tightest span wins on tied start
-
-      return a.idx - b.idx;
-    });
-
-    return {
-      activeSentenceId: activeMatches[0].sentence.id,
-      hasTimedSubtitles: true,
-    };
-  }
-
-  // Determine earliest start time safely even if cues are slightly out of order
+  let hasTimedSubtitles = false;
   let earliestStart = Infinity;
-  for (const { sentence } of timed) {
-    const s = sentence.startTime as number;
-    if (s < earliestStart) earliestStart = s;
+  let active: { id: string; start: number; end: number; index: number } | null = null;
+  let mostRecent: { id: string; start: number; index: number } | null = null;
+
+  // A single pass replaces the per-update temporary arrays and sorts while
+  // preserving latest-start, shortest-overlap, then input-order tie breaking.
+  for (let index = 0; index < sentences.length; index += 1) {
+    const sentence = sentences[index];
+    const start = sentence.startTime;
+    const end = sentence.endTime;
+    if (typeof start !== 'number' || !Number.isFinite(start) || start < 0 ||
+        typeof end !== 'number' || !Number.isFinite(end) || end <= start) continue;
+    hasTimedSubtitles = true;
+    earliestStart = Math.min(earliestStart, start);
+    if (start <= safeTime && (!mostRecent || start > mostRecent.start || (start === mostRecent.start && index > mostRecent.index))) {
+      mostRecent = { id: sentence.id, start, index };
+    }
+    if (safeTime >= start && safeTime < end &&
+        (!active || start > active.start || (start === active.start && (end - start < active.end - active.start || (end - start === active.end - active.start && index < active.index))))) {
+      active = { id: sentence.id, start, end, index };
+    }
   }
 
-  if (safeTime < earliestStart) {
-    return { activeSentenceId: null, hasTimedSubtitles: true };
-  }
-
-  // Brief gap between sentences: keep the most recently started sentence active
-  const passed = timed
-    .filter(({ sentence }) => (sentence.startTime as number) <= safeTime)
-    .sort((a, b) => {
-      const aStart = a.sentence.startTime as number;
-      const bStart = b.sentence.startTime as number;
-      if (bStart !== aStart) return bStart - aStart;
-      return b.idx - a.idx;
-    });
-
-  return {
-    activeSentenceId: passed.length > 0 ? passed[0].sentence.id : null,
-    hasTimedSubtitles: true,
-  };
+  if (!hasTimedSubtitles) return { activeSentenceId: null, hasTimedSubtitles: false };
+  if (active) return { activeSentenceId: active.id, hasTimedSubtitles: true };
+  if (safeTime < earliestStart) return { activeSentenceId: null, hasTimedSubtitles: true };
+  return { activeSentenceId: mostRecent?.id ?? null, hasTimedSubtitles: true };
 }
 
 /**

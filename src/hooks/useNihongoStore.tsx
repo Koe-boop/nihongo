@@ -11,7 +11,6 @@ import { createDefaultProgress, DEFAULT_USER_SETTINGS } from '../database/seed';
 import {
   checkServerMediaExists,
   deleteServerMedia,
-  enrichSubtitleSentences,
   fetchYouTubeMetadata,
   mergeVideoJobTranscript,
   prepareVideoTranscriptionJob,
@@ -20,7 +19,6 @@ import {
   uploadLargeMediaStream,
 } from '../services/aiArchitecture';
 import { createSampleStudyWavBlob, probeAudioDuration } from '../services/audioEngine';
-import { batchConvertJapaneseToHiragana } from '../services/japaneseMorphology';
 import { getApiUrl } from '../utils/apiConfig';
 import {
   AudioFileRecord,
@@ -92,7 +90,7 @@ interface NihongoStoreValue {
   ) => Promise<void>;
   cancelTranscription: (materialId: string) => void;
   relinkMediaFile: (materialId: string, file: File) => Promise<boolean>;
-  importSubtitleFileForMaterial: (materialId: string, file: File, language?: 'auto' | 'ja' | 'en', transferId?: string) => Promise<boolean>;
+  importSubtitleFileForMaterial: (materialId: string, file: Pick<File, 'name' | 'size' | 'text'>, language?: 'auto' | 'ja' | 'en', transferId?: string) => Promise<boolean>;
   createTranscriptMaterial: (title: string) => Promise<LearningMaterial>;
   importExternalLink: (
     platform: 'youtube' | 'tiktok',
@@ -1322,7 +1320,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
   );
 
   const importSubtitleFileForMaterial = useCallback(
-    async (materialId: string, file: File, languageChoice: 'auto' | 'ja' | 'en' = 'auto', transferId?: string): Promise<boolean> => {
+    async (materialId: string, file: Pick<File, 'name' | 'size' | 'text'>, languageChoice: 'auto' | 'ja' | 'en' = 'auto', transferId?: string): Promise<boolean> => {
       const mat = materialsRef.current.find((m) => m.id === materialId);
       if (!mat) return false;
       if (transferId && transcripts.some((transcript) => transcript.sourceTransferId === transferId)) {
@@ -1354,19 +1352,23 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
           ? (detectedJapanese && detectedEnglish ? 'mixed' : detectedJapanese ? 'ja' : 'en')
           : languageChoice;
         const items = parsedItems.flatMap((item) => {
-          if (format !== 'txt') return [item];
+          if (format !== 'txt' || item.structured || item.timestampsAvailable) return [item];
           const parts = item.text.match(language === 'ja' ? /[^。！？!?]+[。！？!?]?/g : /[^.!?]+[.!?]?/g) ?? [item.text];
-          return parts.map((text, index) => ({ ...item, id: `${item.id}_${index + 1}`, text: text.trim() })).filter((part) => part.text);
+          return parts.map((text, index) => ({ ...item, id: `${item.id}_${index + 1}`, text: text.trim(), japanese: text.trim() })).filter((part) => part.text);
         });
         const previousTranscript = transcripts.find((transcript) => transcript.materialId === mat.id);
-        if (previousTranscript && format === 'txt') {
-          items.forEach((item, index) => {
-            const previous = previousTranscript.sentences[index];
-            if (previous?.japanese.trim() === item.text.trim() && previous.startTime !== null) {
+        if (previousTranscript) {
+          items.forEach((item) => {
+            const itemJapanese = item.japanese ?? item.text;
+            const previous = previousTranscript.sentences.find((sentence) => sentence.japanese.trim() === itemJapanese.trim());
+            if (!previous) return;
+            if (item.startTime === null && previous.startTime !== null && previous.endTime !== null) {
               item.startTime = previous.startTime;
               item.endTime = previous.endTime;
               item.timestampsAvailable = previous.timestampsAvailable ?? true;
             }
+            item.hiragana ??= previous.hiragana;
+            item.burmese ??= previous.burmese;
           });
         }
         if (items.length === 0) {
@@ -1378,48 +1380,13 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
         }
 
         patchMaterialStatus(mat.id, {
-          transcriptStatus: 'translating',
-          transcriptStatusMessage: `Generating Hiragana, Romaji & Burmese for ${items.length} lines...`,
-        });
-
-        let enrichedMap = new Map<string, { hiragana: string; romaji: string; burmese: string }>();
-        let partialWarning: string | null = null;
-        try {
-          const enriched = await enrichSubtitleSentences(
-            items.map((c) => ({ id: c.id, japanese: c.text })), language
-          );
-          for (const row of enriched) {
-            enrichedMap.set(row.id, {
-              hiragana: row.hiragana,
-              romaji: row.romaji,
-              burmese: row.burmese,
-            });
-          }
-        } catch (err) {
-          partialWarning = err instanceof Error ? err.message : 'Gemini translation unavailable';
-          // Offline fallback: still generate accurate word-level Hiragana locally via Kuromoji
-          try {
-            const localReadings = language === 'ja' ? await batchConvertJapaneseToHiragana(items.map((c) => c.text)) : [];
-            items.forEach((item, idx) => {
-              enrichedMap.set(item.id, {
-                hiragana: localReadings[idx]?.hiragana || '',
-                romaji: '',
-                burmese: '',
-              });
-            });
-          } catch {
-            // Keep partial transcript cleanly even if dictionary fails to load
-          }
-        }
-
-        patchMaterialStatus(mat.id, {
           transcriptStatus: 'saving',
           transcriptStatusMessage: 'Saving transcript...',
         });
 
         const transcriptId = generateId('tr');
         const sentences: TranscriptSentence[] = items.map((item, idx) => {
-          const extra = enrichedMap.get(item.id);
+          const previous = previousTranscript?.sentences.find((sentence) => sentence.japanese.trim() === (item.japanese ?? item.text).trim());
           return {
             id: `${transcriptId}_${item.id}`,
             sentenceId: item.id,
@@ -1428,10 +1395,10 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
             startTime: item.startTime,
             endTime: item.endTime,
             timestampsAvailable: item.timestampsAvailable,
-            japanese: item.text,
-            hiragana: extra?.hiragana || '',
-            romaji: extra?.romaji || '',
-            burmese: extra?.burmese || '',
+            japanese: item.japanese ?? item.text,
+            hiragana: item.hiragana ?? '',
+            romaji: previous?.romaji ?? '',
+            burmese: item.burmese ?? '',
           };
         });
 
@@ -1465,26 +1432,21 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
                 ? Math.ceil(lastEnd)
                 : 0,
           transcriptStatus: 'completed',
-          transcriptStatusMessage: partialWarning
-            ? `${sentences.length} lines loaded (translation partial)`
-            : hasAnyTimestamp
+          transcriptStatusMessage: hasAnyTimestamp
               ? `${sentences.length} synchronized subtitle sentences ready`
               : `${sentences.length} text sentences ready (untimed .TXT)`,
           transcriptError: undefined,
         });
 
         pushToast({
-          type: partialWarning ? 'warning' : 'success',
-          title: partialWarning
-            ? 'Transcript imported (translation partial)'
-            : hasAnyTimestamp
+          type: 'success',
+          title: hasAnyTimestamp
               ? 'Subtitles synchronized'
               : 'Transcript imported',
           description:
-            partialWarning ||
             (hasAnyTimestamp
               ? `${sentences.length} timed lines ready for Listening & Shadowing.`
-              : `${sentences.length} untimed .TXT sentences translated and saved.`),
+              : `${sentences.length} untimed .TXT sentences saved.`),
         });
         return true;
       } catch (err) {

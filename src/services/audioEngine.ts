@@ -134,16 +134,27 @@ export async function probeAudioDuration(blob: Blob): Promise<number> {
     const url = URL.createObjectURL(blob);
     const audio = new Audio();
     audio.preload = 'metadata';
-    const cleanup = () => URL.revokeObjectURL(url);
-    audio.onloadedmetadata = () => {
-      const duration = Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0;
+    let settled = false;
+    const timeout = window.setTimeout(() => finish(0), 10_000);
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      audio.onloadedmetadata = null;
+      audio.onerror = null;
+      audio.removeAttribute('src');
+      audio.load();
+      URL.revokeObjectURL(url);
+    };
+    const finish = (duration: number) => {
+      if (settled) return;
+      settled = true;
       cleanup();
       resolve(duration);
     };
-    audio.onerror = () => {
-      cleanup();
-      resolve(0);
+    audio.onloadedmetadata = () => {
+      const duration = Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0;
+      finish(duration);
     };
+    audio.onerror = () => finish(0);
     audio.src = url;
   });
 }
