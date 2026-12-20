@@ -45,6 +45,8 @@ import {
   getSharedR2Storage,
 } from "./server/storage/r2Storage.ts";
 import { createSyncRouter } from "./server/sync/syncRoutes.ts";
+import { createTranscriptionJobRouter } from "./server/jobs/transcriptionJobRoutes.ts";
+import { PostgresTranscriptionJobRepository } from "./server/db/transcriptionJobs.ts";
 import {
   InMemorySyncRepository,
   PostgresSyncRepository,
@@ -371,6 +373,16 @@ async function startServer() {
     runtimeConfig,
   });
 
+  const transcriptionJobRepository = postgresDb.isConfigured()
+    ? new PostgresTranscriptionJobRepository(postgresDb)
+    : null;
+  const transcriptionJobRouter = createTranscriptionJobRouter({
+    getAuthRepository: () => authRepo,
+    getJobRepository: () => transcriptionJobRepository,
+    getMediaRepository: () => syncRepo,
+    runtimeConfig,
+  });
+
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", runtimeConfig.trustProxyHops);
@@ -474,6 +486,7 @@ async function startServer() {
   app.use("/api/auth", authRouter);
   app.use("/api/cloud", cloudRouter);
   app.use("/api/sync", syncRouter);
+  app.use("/api/transcription-jobs", transcriptionJobRouter);
 
   // Public, dependency-independent liveness endpoint used by Render.
   app.get("/api/health", publicLivenessHandler);

@@ -69,6 +69,7 @@ export const EXPECTED_CLOUD_SCHEMA_TABLES = [
   'sync_media_objects',
   'media_reconciliation',
   'rate_limit_buckets',
+  'transcription_jobs',
 ] as const;
 
 export const INDEXEDDB_TO_POSTGRES_TABLE_MAP = {

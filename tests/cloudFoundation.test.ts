@@ -297,6 +297,17 @@ test('migration status with no ledger reports all local migrations pending witho
   assert.deepEqual(status.pending.map((item) => item.version), migrations.map((item) => item.version));
 });
 
+test('migration 006 registers transcription jobs with queue indexes and expected schema', async () => {
+  const migrations = await loadMigrationFiles();
+  const migration = migrations.find((item) => item.version === 6);
+  assert.ok(migration, 'Expected migration 006_transcription_jobs.sql');
+  assert.match(migration.sql, /CREATE TABLE IF NOT EXISTS transcription_jobs/i);
+  assert.match(migration.sql, /queued.*processing.*completed.*failed/i);
+  assert.match(migration.sql, /idx_transcription_jobs_user_created/i);
+  assert.match(migration.sql, /idx_transcription_jobs_status_queue/i);
+  assert.ok(EXPECTED_CLOUD_SCHEMA_TABLES.includes('transcription_jobs'));
+});
+
 test('R2 config parser validates completeness, HTTPS endpoint, bucket naming, and secret scrubbing', () => {
   const unconfigured = loadR2Config({});
   assert.equal(unconfigured.configured, false);
