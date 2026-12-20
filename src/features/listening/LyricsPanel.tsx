@@ -154,9 +154,14 @@ const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
       </div>
 
       <div className="space-y-2.5">
-        {showJapanese && (
+        {showJapanese && sentence.japanese && (
           <p className="font-jp text-base sm:text-[17px] font-semibold text-[#172033] dark:text-slate-100 leading-relaxed">
             {renderSynchronizedJapanese(sentence, isActive, currentTime)}
+          </p>
+        )}
+        {showJapanese && !sentence.japanese && sentence.english && (
+          <p className="text-base sm:text-[17px] font-semibold text-[#172033] dark:text-slate-100 leading-relaxed break-words">
+            {sentence.english}
           </p>
         )}
         {showHiragana && sentence.hiragana && (

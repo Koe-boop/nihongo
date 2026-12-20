@@ -34,19 +34,31 @@ import { SectionHeader } from '../../components/ui/SectionHeader';
 import { YouTubePlayerHandle, YouTubeSyncPlayer } from '../../components/YouTubeSyncPlayer';
 import { useNihongoStore } from '../../hooks/useNihongoStore';
 import { useToast } from '../../hooks/useToast';
+import { checkLocalWhisperBridge, transcribeWithLocalWhisper, type LocalWhisperProgress } from '../../services/localWhisperBridge';
 import { getApiUrl } from '../../utils/apiConfig';
 import {
   ExtractedVocabItem,
   extractVocabularyFromSentence,
+  fetchYouTubeMetadata,
 } from '../../services/aiArchitecture';
 import {
   JLPTLevel,
   LearningMaterial,
   TranscriptSentence,
 } from '../../types';
-import { formatBytes, formatTime, parseYouTubeUrl } from '../../utils/format';
+import { formatBytes, formatTime, parseYouTubeUrl, validateAudioFile } from '../../utils/format';
 import { findActiveSubtitleSentence } from '../../utils/subtitleSync';
-import { serializeTranscriptForEditing } from '../../utils/subtitleParser';
+import { parseTranscriptImportFile, serializeTranscriptForEditing } from '../../utils/subtitleParser';
+import { addMissingTranscriptHiragana } from '../../services/transcriptHiragana';
+import {
+  createEmptySubtitleCue,
+  exportEditableSubtitlePreview,
+  parseEditableSubtitlePreview,
+  serializeEditableSubtitlePreview,
+  validateSubtitlePreview,
+  type EditableSubtitleCue,
+  type SubtitleSourceLanguage,
+} from '../../utils/subtitlePreview';
 import { LyricsPanel, renderSynchronizedJapanese } from './LyricsPanel';
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -150,14 +162,142 @@ export function ListeningStudio() {
 
   // Import panel state
   const [showImport, setShowImport] = useState(false);
-  const [importMode, setImportMode] = useState<'audio' | 'youtube' | 'tiktok'>('audio');
+  const [importMode, setImportMode] = useState<'audio' | 'youtube' | 'youtube-subtitle' | 'tiktok'>('audio');
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [linkInput, setLinkInput] = useState('');
+  const [subtitleText, setSubtitleText] = useState('');
+  const [subtitleFileName, setSubtitleFileName] = useState('pasted.txt');
+  const [subtitleLanguage, setSubtitleLanguage] = useState<SubtitleSourceLanguage>('ja');
+  const [subtitleCues, setSubtitleCues] = useState<EditableSubtitleCue[]>([]);
+  const [invalidSubtitleCueCount, setInvalidSubtitleCueCount] = useState(0);
+  const [subtitleExportFormat, setSubtitleExportFormat] = useState<'srt' | 'vtt'>('srt');
+  const [youtubeMetadata, setYoutubeMetadata] = useState<{ videoId: string; canonicalUrl: string; title: string | null } | null>(null);
+  const [subtitleValidationError, setSubtitleValidationError] = useState<string | null>(null);
   const [customTitle, setCustomTitle] = useState('');
   const [importLevel, setImportLevel] = useState<JLPTLevel>('N4');
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const subtitleInputRef = useRef<HTMLInputElement | null>(null);
+  const youtubeSubtitleInputRef = useRef<HTMLInputElement | null>(null);
+
+  const subtitleValidationErrors = useMemo(
+    () => validateSubtitlePreview(subtitleCues, subtitleLanguage, invalidSubtitleCueCount),
+    [invalidSubtitleCueCount, subtitleCues, subtitleLanguage],
+  );
+  const subtitleExportText = useMemo(
+    () => subtitleValidationErrors.length === 0
+      ? exportEditableSubtitlePreview(subtitleCues, subtitleLanguage, subtitleExportFormat)
+      : '',
+    [subtitleCues, subtitleExportFormat, subtitleLanguage, subtitleValidationErrors.length],
+  );
+
+  const loadSubtitlePreview = (content: string, fileName: string, language: SubtitleSourceLanguage) => {
+    const preview = parseEditableSubtitlePreview(content, fileName, language);
+    setSubtitleCues(preview.cues);
+    setInvalidSubtitleCueCount(preview.invalidInputCount);
+  };
+
+  const handleSubtitleLanguageChange = (nextLanguage: SubtitleSourceLanguage) => {
+    setSubtitleCues((current) => current.map((cue) => {
+      const currentField = subtitleLanguage === 'ja' ? cue.japanese : cue.english;
+      const nextField = nextLanguage === 'ja' ? cue.japanese : cue.english;
+      if (nextField.trim() || !currentField.trim()) return cue;
+      return nextLanguage === 'ja'
+        ? { ...cue, japanese: currentField, english: '' }
+        : { ...cue, japanese: '', english: currentField };
+    }));
+    setSubtitleLanguage(nextLanguage);
+  };
+
+  const updateSubtitleCue = (cueId: string, patch: Partial<EditableSubtitleCue>) => {
+    setSubtitleCues((current) => current.map((cue) => cue.id === cueId ? { ...cue, ...patch } : cue));
+  };
+
+  const addSubtitleCue = () => {
+    const id = `cue-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setSubtitleCues((current) => [...current, createEmptySubtitleCue(id)]);
+  };
+
+  const handleDownloadSubtitleExport = (format: 'srt' | 'vtt') => {
+    if (subtitleValidationErrors.length > 0 || !subtitleCues.length) return;
+    const content = exportEditableSubtitlePreview(subtitleCues, subtitleLanguage, format);
+    const blob = new Blob([content], { type: `${format === 'vtt' ? 'text/vtt' : 'application/x-subrip'};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `subtitles.${format}`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCheckYoutubeMetadata = async () => {
+    setSubtitleValidationError(null);
+    setYoutubeMetadata(null);
+    const parsedUrl = parseYouTubeUrl(linkInput);
+    if (!parsedUrl.valid || !parsedUrl.canonicalUrl) {
+      setSubtitleValidationError(parsedUrl.error || 'Enter a valid YouTube URL.');
+      return;
+    }
+    setIsImporting(true);
+    try {
+      const metadata = await fetchYouTubeMetadata(parsedUrl.canonicalUrl);
+      if (!metadata) throw new Error('YouTube video metadata is unavailable. Check that the video is public and retry.');
+      setYoutubeMetadata(metadata);
+    } catch (error) {
+      setSubtitleValidationError(error instanceof Error ? error.message : 'Could not retrieve YouTube metadata.');
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const handleImportYoutubeVideo = async () => {
+    if (isImporting || !youtubeMetadata) return;
+    const parsedUrl = parseYouTubeUrl(linkInput);
+    if (!parsedUrl.valid || parsedUrl.videoId !== youtubeMetadata.videoId) {
+      setYoutubeMetadata(null);
+      setSubtitleValidationError('The YouTube URL changed. Check the video metadata again before importing.');
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      const existing = materials.find(
+        (material) => material.sourceType === 'youtube' && material.videoId === youtubeMetadata.videoId,
+      );
+      if (existing) {
+        setSelectedMaterialId(existing.id);
+        pushToast({
+          type: 'info',
+          title: 'YouTube video already in Listening Studio',
+          description: 'Opened the existing item without changing its data.',
+        });
+      } else {
+        const created = await importExternalLink(
+          'youtube',
+          youtubeMetadata.canonicalUrl,
+          customTitle,
+          importLevel,
+          { videoTitle: youtubeMetadata.title },
+        );
+        if (!created) throw new Error('Unable to import this YouTube video. Check the URL and retry.');
+      }
+
+      setLinkInput('');
+      setYoutubeMetadata(null);
+      setCustomTitle('');
+      setShowImport(false);
+    } catch (error) {
+      pushToast({
+        type: 'error',
+        title: 'YouTube video import failed',
+        description: error instanceof Error ? error.message : 'Please check the video and retry.',
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   // Delete confirmation
   const [materialToDelete, setMaterialToDelete] = useState<LearningMaterial | null>(null);
@@ -186,8 +326,20 @@ export function ListeningStudio() {
   const [transcriptDraft, setTranscriptDraft] = useState('');
   const [transcriptLanguage, setTranscriptLanguage] = useState<'auto' | 'ja' | 'en'>('auto');
   const [showTranscriptImport, setShowTranscriptImport] = useState(false);
+  const [editingTranscript, setEditingTranscript] = useState(false);
+  const [isRegeneratingHiragana, setIsRegeneratingHiragana] = useState(false);
   const [transferConflict, setTransferConflict] = useState(false);
   const [isSavingSubtitleTransfer, setIsSavingSubtitleTransfer] = useState(false);
+  const [whisperToken, setWhisperToken] = useState('');
+  const [whisperConnected, setWhisperConnected] = useState(false);
+  const [whisperBusy, setWhisperBusy] = useState(false);
+  const [whisperProgress, setWhisperProgress] = useState<LocalWhisperProgress | null>(null);
+  const [whisperError, setWhisperError] = useState<string | null>(null);
+  const [whisperFile, setWhisperFile] = useState<File | null>(null);
+  const [pendingWhisperImport, setPendingWhisperImport] = useState<{ materialId: string; srt: string; replaceRequired: boolean } | null>(null);
+  const [showWhisperReplaceConfirm, setShowWhisperReplaceConfirm] = useState(false);
+  const whisperAbortRef = useRef<AbortController | null>(null);
+  const whisperFileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedSentenceId, setSelectedSentenceId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -237,11 +389,78 @@ export function ListeningStudio() {
     [transcripts, activeMaterial]
   );
 
+  const handleWhisperHealthCheck = async () => {
+    setWhisperError(null);
+    setWhisperConnected(false);
+    if (!whisperToken.trim()) {
+      setWhisperError('Enter the one-time token printed by the Local Whisper Bridge.');
+      return;
+    }
+    try {
+      await checkLocalWhisperBridge(whisperToken.trim());
+      setWhisperConnected(true);
+    } catch (error) {
+      setWhisperError(error instanceof Error ? error.message : 'Could not connect to the local Whisper Bridge.');
+    }
+  };
+
+  const handleWhisperTranscription = async () => {
+    if (!activeMaterial || !whisperFile || whisperBusy) return;
+    const validation = validateAudioFile(whisperFile);
+    if (!validation.valid) {
+      setWhisperError(validation.reason ?? 'Choose a supported audio or video file.');
+      return;
+    }
+    if (!whisperToken.trim()) {
+      setWhisperError('Enter the one-time token printed by the Local Whisper Bridge.');
+      return;
+    }
+    const targetMaterialId = activeMaterial.id;
+    const hadTranscript = transcripts.some((transcript) => transcript.materialId === targetMaterialId);
+    const controller = new AbortController();
+    whisperAbortRef.current = controller;
+    setWhisperBusy(true);
+    setWhisperError(null);
+    setWhisperProgress({ stage: 'receiving', message: 'Connecting to the local Whisper Bridge…' });
+    try {
+      const srt = await transcribeWithLocalWhisper(whisperFile, whisperToken.trim(), controller.signal, setWhisperProgress);
+      setPendingWhisperImport({ materialId: targetMaterialId, srt, replaceRequired: hadTranscript });
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') setWhisperProgress(null);
+      else setWhisperError(error instanceof Error ? error.message : 'Local Japanese transcription failed. You can retry.');
+    } finally {
+      if (whisperAbortRef.current === controller) whisperAbortRef.current = null;
+      setWhisperBusy(false);
+    }
+  };
+
+  const saveWhisperTranscript = async (replaceConfirmed = false) => {
+    if (!pendingWhisperImport) return;
+    const existingTranscript = transcripts.some((transcript) => transcript.materialId === pendingWhisperImport.materialId);
+    if ((pendingWhisperImport.replaceRequired || existingTranscript) && !replaceConfirmed) {
+      setShowWhisperReplaceConfirm(true);
+      return;
+    }
+    const srt = pendingWhisperImport.srt;
+    const file = { name: 'whisper-japanese.srt', size: new Blob([srt]).size, text: async () => srt };
+    const transferId = `local-whisper-${pendingWhisperImport.materialId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const saved = await importSubtitleFileForMaterial(pendingWhisperImport.materialId, file, 'ja', transferId, { generateHiragana: false });
+    if (saved) {
+      setPendingWhisperImport(null);
+      setWhisperProgress({ stage: 'completed', message: 'Japanese transcript saved to this material.' });
+      setShowWhisperReplaceConfirm(false);
+      setWhisperError(null);
+    } else {
+      setWhisperError('The transcript was not saved. Confirm that the original Listening material still exists, then retry.');
+    }
+  };
+
   useEffect(() => {
     if (!subtitleTransfer) return;
     setTranscriptDraft(subtitleTransfer.content);
     setTranscriptLanguage(subtitleTransfer.language);
     setShowTranscriptImport(true);
+    setEditingTranscript(false);
     setTransferConflict(false);
   }, [subtitleTransfer?.id]);
 
@@ -258,9 +477,35 @@ export function ListeningStudio() {
         clearSubtitleTransfer();
         setTransferConflict(false);
         setShowTranscriptImport(false);
+        setEditingTranscript(false);
       }
     } finally {
       setIsSavingSubtitleTransfer(false);
+    }
+  };
+
+  const handleRegenerateDraftHiragana = async () => {
+    if (!transcriptDraft.trim() || isRegeneratingHiragana) return;
+    setIsRegeneratingHiragana(true);
+    try {
+      const parsed = parseTranscriptImportFile(transcriptDraft, 'manual.txt');
+      const sourceItems = parsed.items.map((item) => ({ ...item, hiragana: '' }));
+      const result = await addMissingTranscriptHiragana(sourceItems);
+      setTranscriptDraft(serializeTranscriptForEditing(result.items.map((item) => ({
+        startTime: item.startTime,
+        endTime: item.endTime,
+        japanese: item.japanese ?? item.text,
+        english: item.english,
+        hiragana: item.hiragana ?? '',
+        burmese: item.burmese ?? '',
+      }))));
+      if (result.unresolvedCount > 0) {
+        pushToast({ type: 'warning', title: 'Some Hiragana readings were skipped', description: `${result.unresolvedCount} sentence(s) contain Kanji the local dictionary could not read. Japanese text was preserved without guessing.` });
+      }
+    } catch {
+      pushToast({ type: 'error', title: 'Hiragana regeneration failed', description: 'The local Japanese dictionary could not be loaded. Your transcript draft was left unchanged.' });
+    } finally {
+      setIsRegeneratingHiragana(false);
     }
   };
 
@@ -437,6 +682,42 @@ export function ListeningStudio() {
           setCustomTitle('');
           setShowImport(false);
         }
+      } else if (importMode === 'youtube-subtitle') {
+        if (!youtubeMetadata) throw new Error('Validate a YouTube URL before importing subtitles.');
+        const confirmedVideo = parseYouTubeUrl(youtubeMetadata.canonicalUrl);
+        if (!youtubeMetadata.videoId || !confirmedVideo.valid || confirmedVideo.videoId !== youtubeMetadata.videoId) {
+          throw new Error('The confirmed YouTube video identifier is missing or does not match its source URL.');
+        }
+        if (!subtitleCues.length) throw new Error('Add at least one valid subtitle cue before importing.');
+        if (subtitleValidationErrors.length) throw new Error(subtitleValidationErrors.map((error) => error.message).join(' '));
+        const editedContent = serializeEditableSubtitlePreview(subtitleCues, subtitleLanguage, subtitleExportFormat);
+        if (new Blob([editedContent]).size > 2 * 1024 * 1024) throw new Error('Edited subtitle content exceeds the 2 MB limit.');
+        let target = materials.find((item) => item.sourceType === 'youtube' && item.videoId === youtubeMetadata.videoId);
+        if (target && transcripts.some((transcript) => transcript.materialId === target!.id)) {
+          setSelectedMaterialId(target.id);
+          throw new Error('This YouTube item already has a transcript. Existing data was left unchanged.');
+        }
+        const createdNewMaterial = !target;
+        if (!target) target = await importExternalLink('youtube', youtubeMetadata.canonicalUrl, customTitle, importLevel, {
+          suppressSuccessToast: true,
+          videoTitle: youtubeMetadata.title,
+        }) ?? undefined;
+        if (!target) throw new Error('Unable to save the YouTube item. Check the URL and retry.');
+        setSelectedMaterialId(target.id);
+        const hash = Array.from(editedContent).reduce((value, char) => Math.imul(value ^ char.charCodeAt(0), 16777619), 2166136261) >>> 0;
+        const finalFileName = `subtitle-preview.${subtitleExportFormat}`;
+        const saved = await importSubtitleFileForMaterial(
+          target.id,
+          new File([editedContent], finalFileName),
+          subtitleLanguage,
+          `youtube:${youtubeMetadata.videoId}:${hash.toString(36)}`,
+          { generateHiragana: false },
+        );
+        if (!saved) {
+          if (createdNewMaterial) await deleteMaterial(target.id);
+          throw new Error('Could not save the subtitle transcript. The new YouTube item was removed; correct the subtitle input and retry.');
+        }
+        setLinkInput(''); setSubtitleText(''); setSubtitleCues([]); setInvalidSubtitleCueCount(0); setYoutubeMetadata(null); setCustomTitle(''); setShowImport(false);
       } else {
         const created = await importExternalLink(importMode, linkInput, customTitle, importLevel);
         if (created) {
@@ -571,7 +852,7 @@ export function ListeningStudio() {
             Listening Studio
           </h1>
           <p className="hidden lg:block mt-0.5 text-xs sm:text-sm text-[#64748B] dark:text-slate-400">
-            Fixed player with synchronized Japanese, Hiragana, Romaji &amp; Burmese lyrics.
+            Fixed player with synchronized Japanese, Hiragana &amp; Burmese lyrics.
           </p>
         </div>
 
@@ -579,10 +860,12 @@ export function ListeningStudio() {
           <button
             type="button"
             onClick={() => setShowMobileLibrary(true)}
-            className="lg:hidden min-h-[34px] sm:min-h-[38px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 text-[#172033] dark:text-slate-100 text-xs sm:text-sm font-semibold shadow-sm whitespace-nowrap"
+            aria-label={`Open Video Library, ${materials.length} saved items`}
+            title="Video Library"
+            className="min-h-10 min-w-10 inline-flex items-center justify-center gap-1 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 text-[#172033] dark:text-slate-100 shadow-sm transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
           >
-            <Library className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#2563EB] dark:text-[#38BDF8]" />
-            <span>Library ({materials.length})</span>
+            <Library className="w-4 h-4 text-[#2563EB] dark:text-[#38BDF8]" />
+            <span aria-hidden="true" className="text-[10px] font-semibold tabular-nums">{materials.length}</span>
           </button>
 
           <button
@@ -1082,7 +1365,7 @@ export function ListeningStudio() {
           <aside className="hidden lg:flex lg:flex-col flex-1 min-h-0 gap-2 overflow-hidden">
             <div className="shrink-0">
               <SectionHeader
-                title="Audio Library"
+                title="Video Library"
                 subtitle={`${materials.length} saved items`}
               />
             </div>
@@ -1169,12 +1452,59 @@ export function ListeningStudio() {
                   <h2 className="text-sm font-semibold">Transcript input</h2>
                   <div className="flex gap-2">
                     <select aria-label="Transcript language" value={transcriptLanguage} onChange={(e) => setTranscriptLanguage(e.target.value as 'auto'|'ja'|'en')} className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs"><option value="auto">Auto Detect</option><option value="ja">Japanese</option><option value="en">English</option></select>
-                    {activeTranscript && <button type="button" onClick={() => { setTranscriptDraft(serializeTranscriptForEditing(activeTranscript.sentences)); setTranscriptLanguage(activeTranscript.language === 'en' ? 'en' : 'ja'); setShowTranscriptImport(true); }} className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800">Edit Transcript</button>}
-                    <button type="button" onClick={() => setShowTranscriptImport((v) => !v)} className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800">{showTranscriptImport ? 'Close' : 'Paste Text'}</button>
+                    {activeTranscript && <button type="button" onClick={() => { setTranscriptDraft(serializeTranscriptForEditing(activeTranscript.sentences)); setTranscriptLanguage(activeTranscript.language === 'en' ? 'en' : 'ja'); setShowTranscriptImport(true); setEditingTranscript(true); }} className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800">Edit Transcript</button>}
+                    <button type="button" onClick={() => { setEditingTranscript(false); setShowTranscriptImport((v) => !v); }} className="rounded-lg border border-slate-700 px-3 py-1 text-xs hover:bg-slate-800">{showTranscriptImport ? 'Close' : 'Paste Text'}</button>
                     <button type="button" onClick={handleOpenSubtitlePicker} className="rounded-lg bg-sky-600 px-3 py-1 text-xs font-semibold hover:bg-sky-500">Upload SRT/VTT</button>
                   </div>
                 </div>
-                {showTranscriptImport && <div className="mt-3 space-y-2">{subtitleTransfer && <div className="rounded-lg border border-sky-800 bg-sky-950/40 px-3 py-2 text-xs text-sky-100">{subtitleTransfer.fileName} received · timestamps will be preserved.</div>}<textarea aria-label="Transcript text" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} placeholder="Paste or edit transcript text here…" className="min-h-24 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm"/><div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-400">{transcriptDraft.length.toLocaleString()} characters {subtitleTransfer ? '· timestamped subtitle' : '· timestamps unavailable'}</span>{subtitleTransfer ? <button type="button" disabled={!transcriptDraft.trim() || isSavingSubtitleTransfer} onClick={() => { if (activeTranscript && !transferConflict) setTransferConflict(true); else void saveSubtitleTransfer(false); }} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">Review and Save</button> : <button type="button" disabled={!transcriptDraft.trim()} onClick={() => { const source = { name: 'manual.txt', size: transcriptDraft.length, text: async () => transcriptDraft }; void importSubtitleFileForMaterial(activeMaterial.id, source, transcriptLanguage).then((ok) => { if (ok) setShowTranscriptImport(false); }); }} className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">Import and Save</button>}</div>{transferConflict && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-700 bg-amber-950/30 p-3 text-xs"><span className="mr-auto">This item already has a transcript. Replace it or save this transfer as a separate Listening item?</span><button type="button" onClick={() => void saveSubtitleTransfer(false)} className="rounded-md bg-amber-600 px-3 py-2 font-semibold">Replace transcript</button><button type="button" onClick={() => void saveSubtitleTransfer(true)} className="rounded-md bg-sky-600 px-3 py-2 font-semibold">Save as new item</button><button type="button" onClick={() => setTransferConflict(false)} className="rounded-md border border-slate-600 px-3 py-2">Cancel</button></div>}</div>}
+                <div className="mt-3 rounded-lg border border-slate-700 bg-slate-900/70 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-100">Local Whisper (Japanese)</span>
+                    <span className="text-[11px] text-slate-400">Only select media you are authorized to process. It stays on this device; YouTube URLs are not processed.</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <input
+                      aria-label="Local Whisper one-time token"
+                      type="password"
+                      autoComplete="off"
+                      value={whisperToken}
+                      onChange={(event) => { setWhisperToken(event.target.value); setWhisperConnected(false); }}
+                      placeholder="Paste bridge token"
+                      className="min-h-10 min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100"
+                    />
+                    <button type="button" onClick={() => void handleWhisperHealthCheck()} disabled={!whisperToken.trim() || whisperBusy} className="min-h-10 rounded-lg border border-slate-600 px-3 py-2 text-xs font-semibold hover:bg-slate-800 disabled:opacity-50">{whisperConnected ? 'Connected' : 'Connect'}</button>
+                    <input
+                      ref={whisperFileInputRef}
+                      type="file"
+                      accept=".mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.webm,.m4v,.mov,.mkv,audio/*,video/*"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0] ?? null;
+                        event.currentTarget.value = '';
+                        if (!file) return;
+                        const validation = validateAudioFile(file);
+                        if (!validation.valid) { setWhisperError(validation.reason ?? 'Choose a supported media file.'); return; }
+                        setWhisperError(null);
+                        setWhisperFile(file);
+                      }}
+                    />
+                    <button type="button" onClick={() => whisperFileInputRef.current?.click()} disabled={whisperBusy} className="min-h-10 rounded-lg border border-slate-600 px-3 py-2 text-xs font-semibold hover:bg-slate-800 disabled:opacity-50">{whisperFile ? 'Choose another file' : 'Select local audio/video'}</button>
+                    <button type="button" onClick={() => void handleWhisperTranscription()} disabled={!whisperConnected || !whisperFile || whisperBusy} className="min-h-10 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold hover:bg-sky-500 disabled:opacity-50">{whisperBusy ? 'Transcribing…' : 'Transcribe Japanese'}</button>
+                    {whisperBusy && <button type="button" onClick={() => whisperAbortRef.current?.abort()} className="min-h-10 rounded-lg border border-rose-700 px-3 py-2 text-xs font-semibold text-rose-200">Cancel</button>}
+                  </div>
+                  {whisperFile && <p className="mt-1 text-[11px] text-slate-400">{whisperFile.name} · {formatBytes(whisperFile.size)}</p>}
+                  {whisperProgress && <p role="status" className="mt-2 text-xs text-sky-200">{whisperProgress.message ?? whisperProgress.stage}</p>}
+                  {whisperError && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-rose-300"><span>{whisperError}</span>{whisperFile && whisperConnected && !whisperBusy && <button type="button" onClick={() => void handleWhisperTranscription()} className="underline underline-offset-2">Retry</button>}</div>}
+                  {pendingWhisperImport && <div className="mt-3 rounded-lg border border-emerald-800 bg-emerald-950/30 p-3">
+                    <p className="text-xs font-semibold text-emerald-200">Japanese SRT ready · {pendingWhisperImport.materialId === activeMaterial.id ? activeMaterial.title : 'original selected material'}</p>
+                    <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap text-[11px] text-slate-300">{pendingWhisperImport.srt.slice(0, 1200)}</pre>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button type="button" onClick={() => void saveWhisperTranscript()} className="min-h-10 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold">{pendingWhisperImport.replaceRequired ? 'Replace existing transcript' : 'Save transcript'}</button>
+                      <button type="button" onClick={() => setPendingWhisperImport(null)} className="min-h-10 rounded-lg border border-slate-600 px-3 py-2 text-xs">Discard result</button>
+                    </div>
+                  </div>}
+                </div>
+                {showTranscriptImport && <div className="mt-3 space-y-2">{subtitleTransfer && <div className="rounded-lg border border-sky-800 bg-sky-950/40 px-3 py-2 text-xs text-sky-100">{subtitleTransfer.fileName} received · timestamps will be preserved.</div>}<textarea aria-label="Transcript text" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} placeholder="Paste or edit transcript text here…" className="min-h-24 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm"/>{editingTranscript && activeTranscript && !subtitleTransfer && <button type="button" disabled={isRegeneratingHiragana} onClick={() => void handleRegenerateDraftHiragana()} className="rounded-lg border border-sky-700 px-3 py-2 text-xs font-semibold text-sky-200 disabled:opacity-50">{isRegeneratingHiragana ? 'Generating readings?' : 'Regenerate all Hiragana'}</button>}<div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-400">{transcriptDraft.length.toLocaleString()} characters {subtitleTransfer ? '· timestamped subtitle' : '· timestamps unavailable'}</span>{subtitleTransfer ? <button type="button" disabled={!transcriptDraft.trim() || isSavingSubtitleTransfer} onClick={() => { if (activeTranscript && !transferConflict) setTransferConflict(true); else void saveSubtitleTransfer(false); }} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">Review and Save</button> : <button type="button" disabled={!transcriptDraft.trim()} onClick={() => { const source = { name: 'manual.txt', size: transcriptDraft.length, text: async () => transcriptDraft }; void importSubtitleFileForMaterial(activeMaterial.id, source, transcriptLanguage).then((ok) => { if (ok) setShowTranscriptImport(false); }); }} className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold disabled:opacity-50">Import and Save</button>}</div>{transferConflict && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-700 bg-amber-950/30 p-3 text-xs"><span className="mr-auto">This item already has a transcript. Replace it or save this transfer as a separate Listening item?</span><button type="button" onClick={() => void saveSubtitleTransfer(false)} className="rounded-md bg-amber-600 px-3 py-2 font-semibold">Replace transcript</button><button type="button" onClick={() => void saveSubtitleTransfer(true)} className="rounded-md bg-sky-600 px-3 py-2 font-semibold">Save as new item</button><button type="button" onClick={() => setTransferConflict(false)} className="rounded-md border border-slate-600 px-3 py-2">Cancel</button></div>}</div>}
               </section>
               {/* Hidden Subtitle File Input (.srt / .vtt / .txt) */}
               <input
@@ -1226,9 +1556,9 @@ export function ListeningStudio() {
                 hasTimedSubtitles={hasTimedSubtitles}
                 timestampsAvailable={activeTranscript?.timestampsAvailable}
                 hasTranscript={Boolean(activeTranscript)}
-                showJapanese={showJapanese}
-                showHiragana={showHiragana}
-                showRomaji={showRomaji}
+                showJapanese={true}
+                showHiragana={true}
+                showRomaji={false}
                 showBurmese={showBurmese}
                 onToggleJapanese={handleToggleJapanese}
                 onToggleHiragana={handleToggleHiragana}
@@ -1317,16 +1647,16 @@ export function ListeningStudio() {
       {/* Mobile Library Drawer Modal */}
       {showMobileLibrary && (
         <div
-          className="lg:hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#080E1E]/50 backdrop-blur-sm p-3"
+          className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center bg-[#080E1E]/50 backdrop-blur-sm p-3 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Audio Library"
+          aria-label="Video Library"
         >
           <div className="w-full max-w-lg max-h-[82dvh] flex flex-col rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
             <div className="shrink-0 px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold text-[#172033] dark:text-slate-100">
-                  Audio Library
+                  Video Library
                 </h2>
                 <p className="text-xs text-[#64748B] dark:text-slate-400">
                   {materials.length} saved items (shared with Shadowing)
@@ -1422,6 +1752,7 @@ export function ListeningStudio() {
                   {[
                     { id: 'audio' as const, label: 'Audio / Video' },
                     { id: 'youtube' as const, label: 'YouTube' },
+                    { id: 'youtube-subtitle' as const, label: 'YouTube + Subtitles' },
                     { id: 'tiktok' as const, label: 'TikTok' },
                   ].map((tab) => (
                     <button
@@ -1493,7 +1824,7 @@ export function ListeningStudio() {
                 <div className="space-y-2">
                   <label className="block space-y-1.5">
                     <span className="text-xs font-medium text-[#172033] dark:text-slate-200">
-                      {importMode === 'youtube' ? 'Paste YouTube URL' : 'Paste TikTok Video URL'}
+                      {importMode !== 'tiktok' ? 'Paste YouTube URL' : 'Paste TikTok Video URL'}
                     </span>
                     <div className="relative">
                       <Link2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1501,9 +1832,13 @@ export function ListeningStudio() {
                         type="url"
                         required
                         value={linkInput}
-                        onChange={(e) => setLinkInput(e.target.value)}
+                        onChange={(e) => {
+                          setLinkInput(e.target.value);
+                          setYoutubeMetadata(null);
+                          setSubtitleValidationError(null);
+                        }}
                         placeholder={
-                          importMode === 'youtube'
+                          importMode !== 'tiktok'
                             ? 'https://www.youtube.com/watch?v=...'
                             : 'https://www.tiktok.com/@creator/video/1234567890'
                         }
@@ -1514,13 +1849,41 @@ export function ListeningStudio() {
                   <p className="text-xs text-[#64748B] dark:text-slate-400 flex items-start gap-1.5">
                     <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#0EA5E9]" />
                     <span>
-                      {importMode === 'youtube'
+                      {importMode !== 'tiktok'
                         ? 'Supports youtube.com/watch?v=, youtu.be/, and youtube.com/shorts/. Uses the official YouTube Player API—upload .SRT, .VTT, or .TXT transcripts after importing.'
                         : 'Uses the official TikTok embed player. Audio files are never downloaded or extracted from external platforms.'}
                     </span>
                   </p>
                 </div>
               )}
+
+              {importMode === 'youtube-subtitle' && <div className="space-y-3 rounded-xl border border-slate-700 p-3">
+                <button type="button" disabled={!linkInput.trim() || isImporting} onClick={() => void handleCheckYoutubeMetadata()} className="rounded-lg bg-slate-700 px-3 py-2 text-xs font-semibold disabled:opacity-50">{isImporting ? 'Checking video…' : 'Check video metadata'}</button>
+                {youtubeMetadata && <div className="flex flex-col gap-3 rounded-lg bg-sky-950/30 p-3 text-xs sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="font-semibold">{youtubeMetadata.title || 'YouTube video'}</p><p className="break-all text-slate-300">{youtubeMetadata.canonicalUrl}</p><p className="text-slate-400">ID {youtubeMetadata.videoId}. Metadata does not confirm captions are available.</p></div><button type="button" disabled={isImporting} onClick={() => void handleImportYoutubeVideo()} className="min-h-11 shrink-0 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{isImporting ? 'Importing…' : 'Import Video'}</button></div>}
+                {subtitleValidationError && <p role="alert" className="text-xs text-red-500">{subtitleValidationError}</p>}
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="min-w-40 flex-1 space-y-1 text-xs"><span>Subtitle source language</span><select aria-label="Subtitle source language" value={subtitleLanguage} onChange={(event) => handleSubtitleLanguageChange(event.target.value as SubtitleSourceLanguage)} className="w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2"><option value="ja">Japanese</option><option value="en">English</option></select></label>
+                  <button type="button" onClick={() => youtubeSubtitleInputRef.current?.click()} className="rounded-lg border border-slate-600 px-3 py-2 text-xs">Upload SRT / VTT / timestamped TXT</button>
+                  <input ref={youtubeSubtitleInputRef} type="file" accept=".srt,.vtt,.txt" className="hidden" onChange={async (event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (!file) return; setSubtitleValidationError(null); if (!/\.(srt|vtt|txt)$/i.test(file.name)) { setSubtitleValidationError('Unsupported format. Choose SRT, VTT, or timestamped TXT.'); return; } if (file.size > 2 * 1024 * 1024) { setSubtitleValidationError('Subtitle file exceeds the 2 MB limit.'); return; } try { const content = await file.text(); if (!content.trim()) throw new Error('Subtitle file is empty.'); setSubtitleText(content); setSubtitleFileName(file.name); loadSubtitlePreview(content, file.name, subtitleLanguage); } catch (error) { setSubtitleValidationError(error instanceof Error ? error.message : 'Could not read subtitle file.'); } }} />
+                </div>
+                <textarea aria-label="Paste timestamped subtitle text" value={subtitleText} onChange={(event) => { const content = event.target.value; setSubtitleText(content); setSubtitleFileName('pasted.txt'); setSubtitleValidationError(null); loadSubtitlePreview(content, 'pasted.txt', subtitleLanguage); }} placeholder="Paste timestamped SRT or VTT content…" className="min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 p-3 font-mono text-xs" />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>{subtitleCues.length} cues · {subtitleFileName} · edits are retained while exporting</span><button type="button" onClick={addSubtitleCue} className="rounded-lg border border-sky-700 px-3 py-2 font-semibold text-sky-200">Add cue</button></div>
+                <div className="max-h-[32rem] space-y-3 overflow-auto rounded-lg border border-slate-700 p-3">
+                  {subtitleCues.map((cue, index) => <div key={cue.id} className="space-y-2 rounded-lg border border-slate-800 p-3">
+                    <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold">Cue {index + 1}</p><button type="button" aria-label={`Delete cue ${index + 1}`} onClick={() => setSubtitleCues((current) => current.filter((item) => item.id !== cue.id))} className="rounded-md border border-red-900 px-2 py-1 text-xs text-red-300">Delete cue</button></div>
+                    <div className="grid grid-cols-2 gap-2"><label className="space-y-1 text-xs">Start (seconds)<input aria-label={`Cue ${index + 1} start time`} type="number" min="0" step="0.001" value={cue.startTime} onChange={(event) => updateSubtitleCue(cue.id, { startTime: event.target.value })} className="w-full rounded-md border border-slate-700 bg-slate-950 p-2" /></label><label className="space-y-1 text-xs">End (seconds)<input aria-label={`Cue ${index + 1} end time`} type="number" min="0" step="0.001" value={cue.endTime} onChange={(event) => updateSubtitleCue(cue.id, { endTime: event.target.value })} className="w-full rounded-md border border-slate-700 bg-slate-950 p-2" /></label></div>
+                    <label className="block space-y-1 text-xs">{subtitleLanguage === 'ja' ? 'Japanese subtitle text' : 'English subtitle text'}<textarea aria-label={`Cue ${index + 1} subtitle text`} value={subtitleLanguage === 'ja' ? cue.japanese : cue.english} onChange={(event) => updateSubtitleCue(cue.id, subtitleLanguage === 'ja' ? { japanese: event.target.value } : { english: event.target.value })} className="min-h-16 w-full rounded-md border border-slate-700 bg-slate-950 p-2 text-sm" /></label>
+                    {cue.hiragana && <p className="font-jp text-xs text-sky-300">Hiragana: {cue.hiragana}</p>}
+                    <label className="block space-y-1 text-xs">Burmese (optional; no translation is generated)<textarea aria-label={`Cue ${index + 1} Burmese text`} value={cue.burmese} onChange={(event) => updateSubtitleCue(cue.id, { burmese: event.target.value })} className="min-h-14 w-full rounded-md border border-slate-700 bg-slate-950 p-2 text-sm" /></label>
+                  </div>)}
+                  {!subtitleCues.length && <p className="text-xs text-slate-400">No cues parsed yet. Paste or upload timestamped subtitles, or add a cue.</p>}
+                </div>
+                {subtitleValidationErrors.length > 0 && <ul role="alert" className="space-y-1 rounded-lg border border-red-900 bg-red-950/30 p-3 text-xs text-red-200">{subtitleValidationErrors.map((error, index) => <li key={`${error.cueId ?? 'general'}-${index}`}>{error.cueId ? `${subtitleCues.findIndex((cue) => cue.id === error.cueId) + 1}. ` : ''}{error.message}</li>)}</ul>}
+                <div className="space-y-2 rounded-lg border border-slate-700 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><label className="flex items-center gap-2 text-xs">Export preview<select aria-label="Subtitle export format" value={subtitleExportFormat} onChange={(event) => setSubtitleExportFormat(event.target.value as 'srt' | 'vtt')} className="rounded-md border border-slate-600 bg-slate-950 px-2 py-1"><option value="srt">SRT</option><option value="vtt">VTT</option></select></label><button type="button" disabled={!subtitleExportText} onClick={() => handleDownloadSubtitleExport(subtitleExportFormat)} className="rounded-lg bg-sky-700 px-3 py-2 text-xs font-semibold disabled:opacity-50">Download {subtitleExportFormat.toUpperCase()}</button></div>
+                  <pre aria-label={`${subtitleExportFormat.toUpperCase()} subtitle export preview`} className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-slate-950 p-3 text-xs">{subtitleExportText || 'Fix cue validation errors to preview and export subtitles.'}</pre>
+                </div>
+              </div>}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <label className="sm:col-span-2 block space-y-1.5">
@@ -1568,10 +1931,10 @@ export function ListeningStudio() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isImporting}
+                  disabled={isImporting || (importMode === 'youtube-subtitle' && (!youtubeMetadata || !subtitleCues.length || subtitleValidationErrors.length > 0))}
                   className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white"
                 >
-                  {isImporting ? 'Saving...' : 'Import & Transcribe'}
+                  {isImporting ? 'Working…' : importMode === 'youtube-subtitle' ? 'Confirm & Import Transcript' : 'Import & Transcribe'}
                 </button>
               </div>
             </form>
@@ -1771,6 +2134,14 @@ export function ListeningStudio() {
           }
           setMaterialToDelete(null);
         }}
+      />
+      <ConfirmDialog
+        open={showWhisperReplaceConfirm}
+        title="Replace existing transcript?"
+        description="A transcript is already saved for this material. Continuing will replace its Japanese cue text and timestamps with the locally generated SRT. Existing matching Burmese and Hiragana fields are retained where the importer can match the cues."
+        confirmLabel="Replace transcript"
+        onCancel={() => setShowWhisperReplaceConfirm(false)}
+        onConfirm={() => void saveWhisperTranscript(true)}
       />
     </div>
   );

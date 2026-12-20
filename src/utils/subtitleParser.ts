@@ -55,23 +55,25 @@ export interface ParsedTranscriptImportItem {
   timestampsAvailable: boolean;
   text: string;
   japanese?: string;
+  english?: string;
   hiragana?: string;
   burmese?: string;
   structured?: boolean;
 }
 
-function mapCueLanguages(text: string, fileName: string): Pick<ParsedTranscriptImportItem, 'japanese' | 'hiragana' | 'burmese' | 'structured'> {
-  const result: { japanese: string; hiragana: string; burmese: string; structured: boolean } = {
-    japanese: '', hiragana: '', burmese: '', structured: false,
+function mapCueLanguages(text: string, fileName: string): Pick<ParsedTranscriptImportItem, 'japanese' | 'english' | 'hiragana' | 'burmese' | 'structured'> {
+  const result: { japanese: string; english: string; hiragana: string; burmese: string; structured: boolean } = {
+    japanese: '', english: '', hiragana: '', burmese: '', structured: false,
   };
-  const labels: Record<string, 'japanese' | 'hiragana' | 'burmese'> = {
+  const labels: Record<string, 'japanese' | 'english' | 'hiragana' | 'burmese'> = {
     japanese: 'japanese', japan: 'japanese', jp: 'japanese',
+    english: 'english', en: 'english',
     hiragana: 'hiragana', reading: 'hiragana', hira: 'hiragana',
     burmese: 'burmese', myanmar: 'burmese', mm: 'burmese',
   };
   const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
   const labeled = lines.map((line) => {
-    const match = line.match(/^\[?(Japanese|Japan|JP|Hiragana|Reading|Hira|Burmese|Myanmar|MM)\]?\s*:\s*(.*)$/i);
+    const match = line.match(/^\[?(Japanese|Japan|JP|English|EN|Hiragana|Reading|Hira|Burmese|Myanmar|MM)\]?\s*:\s*(.*)$/i);
     return match ? { key: labels[match[1].toLowerCase()], value: match[2] } : null;
   });
   if (lines.length && labeled.every(Boolean)) {
@@ -94,7 +96,7 @@ function mapCueLanguages(text: string, fileName: string): Pick<ParsedTranscriptI
           : [];
 
   for (const [lineIndex, line] of lines.entries()) {
-    let key: 'japanese' | 'hiragana' | 'burmese' | null = null;
+    let key: 'japanese' | 'english' | 'hiragana' | 'burmese' | null = null;
     if (/[\u1000-\u109f\uaa60-\uaa7f]/u.test(line)) key = 'burmese';
     else if (/[\u3040-\u309f]/.test(line) && !/[\u30a0-\u30ff\u3400-\u9fff]/.test(line)) {
       key = filenameLayers.includes('hiragana')
@@ -107,8 +109,8 @@ function mapCueLanguages(text: string, fileName: string): Pick<ParsedTranscriptI
     if (!key) continue;
     result[key] = result[key] ? `${result[key]}\n${line}` : line;
   }
-  result.structured = Boolean(result.japanese || result.hiragana || result.burmese) && lines.length > 1;
-  if (!result.japanese && !result.hiragana && !result.burmese) result.japanese = text;
+  result.structured = Boolean(result.japanese || result.english || result.hiragana || result.burmese) && lines.length > 1;
+  if (!result.japanese && !result.english && !result.hiragana && !result.burmese) result.japanese = text;
   return result;
 }
 
@@ -127,7 +129,7 @@ function parseLabeledTranscript(content: string): ParsedTranscriptImportItem[] |
       endTime = parseTimecode(time[2]);
       if (startTime === null || endTime === null || endTime <= startTime) { startTime = null; endTime = null; }
     }
-    const text = body.split('\n').map((line) => line.replace(/^(Japanese|Hiragana|Romaji|Burmese)\s*:\s*/i, '').trim()).filter(Boolean).join('\n');
+    const text = body.split('\n').map((line) => line.replace(/^(Japanese|English|EN|Hiragana|Romaji|Burmese)\s*:\s*/i, '').trim()).filter(Boolean).join('\n');
     if (!text) continue;
     items.push({ id: `s${String(items.length + 1).padStart(3, '0')}`, startTime, endTime, timestampsAvailable: startTime !== null && endTime !== null, text, ...values });
   }
@@ -179,6 +181,7 @@ export function serializeTranscriptForEditing(sentences: readonly {
   startTime: number | null;
   endTime: number | null;
   japanese: string;
+  english?: string;
   hiragana: string;
   burmese: string;
 }[]): string {
@@ -188,6 +191,6 @@ export function serializeTranscriptForEditing(sentences: readonly {
     const timeLine = hasTime
       ? `Timestamp: ${formatTranscriptTime(sentence.startTime!)} --> ${formatTranscriptTime(sentence.endTime!)}`
       : 'Timestamp: unavailable';
-    return [timeLine, `Japanese: ${sentence.japanese}`, `Hiragana: ${sentence.hiragana}`, `Burmese: ${sentence.burmese}`].join('\n');
+    return [timeLine, `Japanese: ${sentence.japanese ?? ''}`, ...(sentence.english !== undefined ? [`English: ${sentence.english}`] : []), `Hiragana: ${sentence.hiragana ?? ''}`, `Burmese: ${sentence.burmese ?? ''}`].join('\n');
   }).join('\n\n');
 }

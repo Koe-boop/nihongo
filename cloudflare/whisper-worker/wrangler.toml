@@ -1,0 +1,12 @@
+name = "nihongo-studio-whisper"
+main = "src/index.ts"
+compatibility_date = "2026-12-20"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[vars]
+# Exact NIHONGO STUDIO production app origin. No Cloudflare token belongs here.
+ALLOWED_ORIGIN = "https://nihongo-wxkg.onrender.com"
+

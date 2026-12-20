@@ -51,6 +51,7 @@ import {
   validateAudioFile,
 } from '../utils/format';
 import { parseTranscriptImportFile } from '../utils/subtitleParser';
+import { addMissingTranscriptHiragana } from '../services/transcriptHiragana';
 import { useToast } from './useToast';
 
 interface NihongoStoreValue {
@@ -90,13 +91,14 @@ interface NihongoStoreValue {
   ) => Promise<void>;
   cancelTranscription: (materialId: string) => void;
   relinkMediaFile: (materialId: string, file: File) => Promise<boolean>;
-  importSubtitleFileForMaterial: (materialId: string, file: Pick<File, 'name' | 'size' | 'text'>, language?: 'auto' | 'ja' | 'en', transferId?: string) => Promise<boolean>;
+  importSubtitleFileForMaterial: (materialId: string, file: Pick<File, 'name' | 'size' | 'text'>, language?: 'auto' | 'ja' | 'en', transferId?: string, options?: { generateHiragana?: boolean }) => Promise<boolean>;
   createTranscriptMaterial: (title: string) => Promise<LearningMaterial>;
   importExternalLink: (
     platform: 'youtube' | 'tiktok',
     url: string,
     customTitle: string,
-    level: JLPTLevel
+    level: JLPTLevel,
+    options?: { suppressSuccessToast?: boolean; videoTitle?: string | null }
   ) => Promise<LearningMaterial | null>;
   updateMaterialPosition: (materialId: string, positionSeconds: number) => Promise<void>;
   deleteMaterial: (materialId: string) => Promise<void>;
@@ -1320,7 +1322,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
   );
 
   const importSubtitleFileForMaterial = useCallback(
-    async (materialId: string, file: Pick<File, 'name' | 'size' | 'text'>, languageChoice: 'auto' | 'ja' | 'en' = 'auto', transferId?: string): Promise<boolean> => {
+    async (materialId: string, file: Pick<File, 'name' | 'size' | 'text'>, languageChoice: 'auto' | 'ja' | 'en' = 'auto', transferId?: string, options?: { generateHiragana?: boolean }): Promise<boolean> => {
       const mat = materialsRef.current.find((m) => m.id === materialId);
       if (!mat) return false;
       if (transferId && transcripts.some((transcript) => transcript.sourceTransferId === transferId)) {
@@ -1351,16 +1353,35 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
         const language: 'ja' | 'en' | 'mixed' = languageChoice === 'auto'
           ? (detectedJapanese && detectedEnglish ? 'mixed' : detectedJapanese ? 'ja' : 'en')
           : languageChoice;
-        const items = parsedItems.flatMap((item) => {
+        let items = parsedItems.flatMap((item) => {
           if (format !== 'txt' || item.structured || item.timestampsAvailable) return [item];
           const parts = item.text.match(language === 'ja' ? /[^。！？!?]+[。！？!?]?/g : /[^.!?]+[.!?]?/g) ?? [item.text];
           return parts.map((text, index) => ({ ...item, id: `${item.id}_${index + 1}`, text: text.trim(), japanese: text.trim() })).filter((part) => part.text);
         });
+        let unresolvedHiraganaCount = 0;
+        let hiraganaGenerationUnavailable = false;
+        if (options?.generateHiragana !== false) {
+          try {
+            const hiraganaResult = await addMissingTranscriptHiragana(items);
+            items = hiraganaResult.items;
+            unresolvedHiraganaCount = hiraganaResult.unresolvedCount;
+          } catch {
+            // Keep importing the original transcript when the local dictionary is unavailable.
+            hiraganaGenerationUnavailable = true;
+          }
+        }
         const previousTranscript = transcripts.find((transcript) => transcript.materialId === mat.id);
+        const findPreviousSentence = (item: (typeof items)[number]) => {
+          if (!previousTranscript) return undefined;
+          const japanese = item.japanese ?? item.text;
+          return previousTranscript.sentences.find((sentence) => sentence.sentenceId === item.id)
+            ?? previousTranscript.sentences.find((sentence) => item.startTime !== null && item.endTime !== null && sentence.startTime === item.startTime && sentence.endTime === item.endTime)
+            ?? (item.english ? previousTranscript.sentences.find((sentence) => sentence.english?.trim() === item.english!.trim()) : undefined)
+            ?? (japanese.trim() ? previousTranscript.sentences.find((sentence) => sentence.japanese.trim() === japanese.trim()) : undefined);
+        };
         if (previousTranscript) {
           items.forEach((item) => {
-            const itemJapanese = item.japanese ?? item.text;
-            const previous = previousTranscript.sentences.find((sentence) => sentence.japanese.trim() === itemJapanese.trim());
+            const previous = findPreviousSentence(item);
             if (!previous) return;
             if (item.startTime === null && previous.startTime !== null && previous.endTime !== null) {
               item.startTime = previous.startTime;
@@ -1386,19 +1407,20 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
 
         const transcriptId = generateId('tr');
         const sentences: TranscriptSentence[] = items.map((item, idx) => {
-          const previous = previousTranscript?.sentences.find((sentence) => sentence.japanese.trim() === (item.japanese ?? item.text).trim());
+          const previous = findPreviousSentence(item);
           return {
-            id: `${transcriptId}_${item.id}`,
-            sentenceId: item.id,
+            id: previous?.id ?? `${transcriptId}_${item.id}`,
+            sentenceId: previous?.sentenceId ?? item.id,
             transcriptId,
             index: idx,
             startTime: item.startTime,
             endTime: item.endTime,
             timestampsAvailable: item.timestampsAvailable,
-            japanese: item.japanese ?? item.text,
+            japanese: item.japanese ?? (language === 'en' ? '' : item.text),
             hiragana: item.hiragana ?? '',
             romaji: previous?.romaji ?? '',
             burmese: item.burmese ?? '',
+            english: item.english ?? (language === 'en' ? item.text : undefined),
           };
         });
 
@@ -1448,6 +1470,11 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
               ? `${sentences.length} timed lines ready for Listening & Shadowing.`
               : `${sentences.length} untimed .TXT sentences saved.`),
         });
+        if (hiraganaGenerationUnavailable) {
+          pushToast({ type: 'warning', title: 'Hiragana readings unavailable', description: 'The local Japanese dictionary could not be loaded. Japanese text was saved unchanged; readings can be regenerated when the dictionary is available.' });
+        } else if (unresolvedHiraganaCount > 0) {
+          pushToast({ type: 'warning', title: 'Some Hiragana readings were skipped', description: `${unresolvedHiraganaCount} sentence(s) contain Kanji the local dictionary could not read. Japanese text was preserved without guessing.` });
+        }
         return true;
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to parse transcript file.';
@@ -1484,7 +1511,8 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
       platform: 'youtube' | 'tiktok',
       url: string,
       customTitle: string,
-      level: JLPTLevel
+      level: JLPTLevel,
+      options?: { suppressSuccessToast?: boolean; videoTitle?: string | null }
     ): Promise<LearningMaterial | null> => {
       const parsed = platform === 'youtube' ? parseYouTubeUrl(url) : parseTikTokUrl(url);
       if (!parsed.valid || !parsed.embedUrl) {
@@ -1498,8 +1526,12 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
 
       let fetchedTitle: string | null = null;
       if (platform === 'youtube' && parsed.canonicalUrl) {
-        const meta = await fetchYouTubeMetadata(parsed.canonicalUrl);
-        fetchedTitle = meta?.title ?? null;
+        if (options && 'videoTitle' in options) {
+          fetchedTitle = options.videoTitle ?? null;
+        } else {
+          const meta = await fetchYouTubeMetadata(parsed.canonicalUrl);
+          fetchedTitle = meta?.title ?? null;
+        }
       }
 
       const now = new Date().toISOString();
@@ -1527,10 +1559,14 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
       };
 
       await db.saveMaterial(material);
-      setMaterials((prev) => [material, ...prev]);
+      setMaterials((prev) => {
+        const next = [material, ...prev];
+        materialsRef.current = next;
+        return next;
+      });
       setSelectedMaterialId(material.id);
 
-      pushToast({
+      if (!options?.suppressSuccessToast) pushToast({
         type: 'success',
         title: platform === 'youtube' ? 'YouTube video imported' : 'Embed added to library',
         description:

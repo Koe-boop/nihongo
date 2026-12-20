@@ -17,6 +17,7 @@ import {
   sanitizeUrlForLogging,
 } from "./server/productionConfig.ts";
 import { createAuthRouters } from "./server/auth/authRoutes.ts";
+import { createRequireAuthMiddleware } from "./server/auth/authMiddleware.ts";
 import { hashSessionToken } from "./server/auth/crypto.ts";
 import { buildContentSecurityPolicyReportOnly } from "./server/securityHeaders.ts";
 import { publicLivenessHandler } from "./server/health.ts";
@@ -103,6 +104,18 @@ const ALLOWED_MEDIA_MIME_PREFIXES = [
   "video/quicktime",
 ];
 const MAX_TRANSCRIBE_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_CLOUD_WHISPER_BYTES = 25 * 1024 * 1024;
+const CLOUD_WHISPER_FORMATS: Record<string, string[]> = {
+  "audio/mpeg": ["mp3"],
+  "audio/mp3": ["mp3"],
+  "audio/mp4": ["m4a", "mp4"],
+  "audio/x-m4a": ["m4a"],
+  "audio/wav": ["wav"],
+  "audio/x-wav": ["wav"],
+  "audio/ogg": ["ogg", "oga"],
+  "audio/flac": ["flac"],
+  "audio/webm": ["webm"],
+};
 
 function getFriendlyGeminiError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
@@ -549,6 +562,150 @@ async function startServer() {
         withGeminiRetry,
         getFriendlyGeminiError,
       });
+    },
+  );
+
+  // Authenticated server-side proxy for the Cloudflare Workers AI Whisper Worker.
+  const requireCloudWhisperAuth = createRequireAuthMiddleware({
+    getRepository: () => authRepo,
+    runtimeConfig,
+  });
+  const parseCloudWhisperBody = express.raw({
+    type: "*/*",
+    limit: MAX_CLOUD_WHISPER_BYTES,
+  });
+  app.post(
+    "/api/cloud-whisper/transcribe",
+    requireCloudWhisperAuth,
+    (req, res, next) => {
+      if (!req.is("application/octet-stream")) {
+        res.status(415).json({
+          error: "Send audio bytes as application/octet-stream.",
+          code: "UNSUPPORTED_CONTENT_TYPE",
+        });
+        return;
+      }
+      parseCloudWhisperBody(req, res, (error) => {
+        if (error && (error as { type?: string }).type === "entity.too.large") {
+          res.status(413).json({
+            error: "Audio exceeds the 25 MiB Cloud Whisper upload limit.",
+            code: "AUDIO_TOO_LARGE",
+          });
+          return;
+        }
+        if (error) {
+          res.status(400).json({
+            error: "Could not read the audio request.",
+            code: "INVALID_AUDIO_REQUEST",
+          });
+          return;
+        }
+        next();
+      });
+    },
+    async (req, res) => {
+      const workerBaseUrl = process.env.CLOUDFLARE_WHISPER_WORKER_URL?.trim();
+      const workerSecret = process.env.CLOUDFLARE_WHISPER_API_SECRET;
+      if (!workerBaseUrl || !workerSecret) {
+        res.status(503).json({
+          error: "Cloud Whisper is not configured on the server.",
+          code: "CLOUD_WHISPER_NOT_CONFIGURED",
+        });
+        return;
+      }
+
+      let workerEndpoint: URL;
+      try {
+        const base = new URL(workerBaseUrl);
+        if (
+          (base.protocol !== "https:" && !(base.protocol === "http:" && !isProduction)) ||
+          base.username || base.password || base.search || base.hash || base.pathname !== "/"
+        ) {
+          throw new Error("Invalid Worker URL");
+        }
+        workerEndpoint = new URL("/api/transcribe", base);
+      } catch {
+        res.status(503).json({
+          error: "Cloud Whisper Worker URL is invalid. Configure its HTTPS origin on the server.",
+          code: "CLOUD_WHISPER_INVALID_URL",
+        });
+        return;
+      }
+
+      const mimeType = String(req.get("x-mime-type") || "")
+        .split(";", 1)[0]
+        .trim()
+        .toLowerCase();
+      const fileName = String(req.get("x-file-name") || "").split(/[\\/]/).pop() || "";
+      const extension = fileName.split(".").pop()?.toLowerCase() || "";
+      if (!CLOUD_WHISPER_FORMATS[mimeType]?.includes(extension)) {
+        res.status(415).json({
+          error: "Supported formats are MP3, M4A, WAV, OGG, FLAC, and WEBM.",
+          code: "UNSUPPORTED_FORMAT",
+        });
+        return;
+      }
+
+      const audio = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      if (!audio.length) {
+        res.status(400).json({ error: "No audio payload received.", code: "EMPTY_AUDIO" });
+        return;
+      }
+      if (audio.length > MAX_CLOUD_WHISPER_BYTES) {
+        res.status(413).json({ error: "Audio exceeds the 25 MiB Cloud Whisper upload limit.", code: "AUDIO_TOO_LARGE" });
+        return;
+      }
+
+      try {
+        const upstream = await fetch(workerEndpoint, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${workerSecret}`,
+            "content-type": "application/octet-stream",
+            "x-file-name": fileName,
+            "x-mime-type": mimeType,
+          },
+          body: new Uint8Array(audio),
+          signal: AbortSignal.timeout(120_000),
+        });
+        const result = await upstream.json().catch(() => null) as
+          | Record<string, unknown>
+          | null;
+        if (!result) {
+          res.status(502).json({
+            error: "Cloud Whisper returned an invalid response.",
+            code: "CLOUD_WHISPER_INVALID_RESPONSE",
+          });
+          return;
+        }
+        if (!upstream.ok) {
+          const errorPayload = result.error && typeof result.error === "object"
+            ? result.error as Record<string, unknown>
+            : {};
+          const code = typeof errorPayload.code === "string"
+            ? errorPayload.code
+            : upstream.status === 429
+              ? "AI_DAILY_QUOTA_EXHAUSTED"
+              : "CLOUD_WHISPER_FAILED";
+          res.status(upstream.status).json({
+            error: typeof errorPayload.message === "string"
+              ? errorPayload.message
+              : "Cloud Whisper transcription failed.",
+            code,
+          });
+          return;
+        }
+        res.setHeader("Cache-Control", "no-store");
+        res.status(200).json(result);
+      } catch (error) {
+        const timedOut = error instanceof Error && error.name === "TimeoutError";
+        res.status(timedOut ? 504 : 502).json({
+          error: timedOut
+            ? "Cloud Whisper timed out. Please retry later."
+            : "Could not connect to the Cloud Whisper Worker.",
+          code: timedOut ? "CLOUD_WHISPER_TIMEOUT" : "CLOUD_WHISPER_UNAVAILABLE",
+        });
+      }
     },
   );
 
@@ -1476,87 +1633,104 @@ async function startServer() {
           return;
         }
 
-        const resultsById = new Map<string, {
-          id: string;
-          hiragana: string;
-          romaji: string;
-          burmese: string;
-        }>();
+        const resultsById = new Map<
+          string,
+          {
+            id: string;
+            hiragana: string;
+            romaji: string;
+            burmese: string;
+          }
+        >();
         const CHUNK_SIZE = 35;
         const MAX_CONCURRENT_BATCHES = 2;
         const chunks = Array.from(
           { length: Math.ceil(sanitized.length / CHUNK_SIZE) },
-          (_, index) => sanitized.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE),
+          (_, index) =>
+            sanitized.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE),
         );
 
         // Run only two batches at once to reduce sequential wait time without
         // creating an aggressive burst against Gemini quotas.
         for (let i = 0; i < chunks.length; i += MAX_CONCURRENT_BATCHES) {
-          const batchResults = await Promise.all(chunks
-            .slice(i, i + MAX_CONCURRENT_BATCHES)
-            .map(async (chunk) => {
+          const batchResults = await Promise.all(
+            chunks.slice(i, i + MAX_CONCURRENT_BATCHES).map(async (chunk) => {
               const expectedIds = new Set(chunk.map((sentence) => sentence.id));
-              const resp = await withGeminiRetry(() => ai.models.generateContent({
-            model: "gemini-4-hydrogen",
-            contents: [
-              language === "en"
-                ? "For every English sentence below, provide a natural Burmese translation. Return empty strings for hiragana and romaji."
-                : "For every Japanese sentence below, provide full Hiragana reading, clean Hepburn Romaji, and natural Burmese translation.",
-              "Preserve each item id exactly.",
-              JSON.stringify(chunk),
-            ].join("\n\n"),
-            config: {
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              responseMimeType: "application/json",
-              responseSchema: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    id: { type: Type.STRING },
-                    hiragana: { type: Type.STRING },
-                    romaji: { type: Type.STRING },
-                    burmese: { type: Type.STRING },
+              const resp = await withGeminiRetry(() =>
+                ai.models.generateContent({
+                  model: "gemini-4-hydrogen",
+                  contents: [
+                    language === "en"
+                      ? "For every English sentence below, provide a natural Burmese translation. Return empty strings for hiragana and romaji."
+                      : "For every Japanese sentence below, provide full Hiragana reading, clean Hepburn Romaji, and natural Burmese translation.",
+                    "Preserve each item id exactly.",
+                    JSON.stringify(chunk),
+                  ].join("\n\n"),
+                  config: {
+                    thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          id: { type: Type.STRING },
+                          hiragana: { type: Type.STRING },
+                          romaji: { type: Type.STRING },
+                          burmese: { type: Type.STRING },
+                        },
+                        required: ["id", "hiragana", "romaji", "burmese"],
+                      },
+                    },
                   },
-                  required: ["id", "hiragana", "romaji", "burmese"],
-                },
-              },
-            },
-          }));
+                }),
+              );
 
-          const parsed = JSON.parse((resp.text || "[]").trim()) as Array<{
-            id?: string;
-            hiragana?: string;
-            romaji?: string;
-            burmese?: string;
-          }>;
-          const batchMap = new Map<string, {
-            id: string;
-            hiragana: string;
-            romaji: string;
-            burmese: string;
-          }>();
-          for (const item of parsed) {
-            if (item.id && expectedIds.has(item.id) && !batchMap.has(item.id)) {
-              batchMap.set(item.id, {
-                id: item.id,
-                hiragana: (item.hiragana || "").trim(),
-                romaji: (item.romaji || "").trim(),
-                burmese: (item.burmese || "").trim(),
-              });
-            }
-          }
-          if (batchMap.size !== chunk.length) {
-            throw new Error("Gemini returned an incomplete subtitle translation batch.");
-          }
-          return [...batchMap.values()];
-          }));
+              const parsed = JSON.parse((resp.text || "[]").trim()) as Array<{
+                id?: string;
+                hiragana?: string;
+                romaji?: string;
+                burmese?: string;
+              }>;
+              const batchMap = new Map<
+                string,
+                {
+                  id: string;
+                  hiragana: string;
+                  romaji: string;
+                  burmese: string;
+                }
+              >();
+              for (const item of parsed) {
+                if (
+                  item.id &&
+                  expectedIds.has(item.id) &&
+                  !batchMap.has(item.id)
+                ) {
+                  batchMap.set(item.id, {
+                    id: item.id,
+                    hiragana: (item.hiragana || "").trim(),
+                    romaji: (item.romaji || "").trim(),
+                    burmese: (item.burmese || "").trim(),
+                  });
+                }
+              }
+              if (batchMap.size !== chunk.length) {
+                throw new Error(
+                  "Gemini returned an incomplete subtitle translation batch.",
+                );
+              }
+              return [...batchMap.values()];
+            }),
+          );
           for (const batch of batchResults) {
             for (const item of batch) resultsById.set(item.id, item);
           }
         }
 
-        res.json({ sentences: sanitized.map((sentence) => resultsById.get(sentence.id)!) });
+        res.json({
+          sentences: sanitized.map((sentence) => resultsById.get(sentence.id)!),
+        });
       } catch (err) {
         res.status(500).json({ error: getFriendlyGeminiError(err) });
       }
@@ -1768,13 +1942,19 @@ async function startServer() {
           if (lookup.status !== "valid") {
             cleanupSession();
             if (clientWs.readyState === clientWs.OPEN) {
-              clientWs.close(1008, "Authentication session is no longer valid.");
+              clientWs.close(
+                1008,
+                "Authentication session is no longer valid.",
+              );
             }
           }
         } catch {
           cleanupSession();
           if (clientWs.readyState === clientWs.OPEN) {
-            clientWs.close(1011, "Unable to revalidate authentication session.");
+            clientWs.close(
+              1011,
+              "Unable to revalidate authentication session.",
+            );
           }
         } finally {
           checkingAuthSession = false;
@@ -2126,7 +2306,9 @@ async function startServer() {
       ]).finally(() => {
         clearTimeout(forceTimer);
         if (closeErr) {
-          console.error(`[server] Error during HTTP server close: ${scrubDatabaseSecrets(closeErr.message || "Unknown error")}`);
+          console.error(
+            `[server] Error during HTTP server close: ${scrubDatabaseSecrets(closeErr.message || "Unknown error")}`,
+          );
           process.exit(1);
         }
         console.log("[server] Shutdown complete.");
@@ -2138,14 +2320,19 @@ async function startServer() {
   process.once("SIGTERM", () => shutdownGracefully("SIGTERM"));
   process.once("SIGINT", () => shutdownGracefully("SIGINT"));
 
-  server.listen(PORT, "0.0.0.0", () => {
+  const serverHost =
+    runtimeConfig.isProduction ? "0.0.0.0" : "127.0.0.1";
+
+  server.listen(PORT, serverHost, () => {
     console.log(
-      `Nihongo Studio server listening on http://0.0.0.0:${PORT} (env=${runtimeConfig.nodeEnv}, storage=${runtimeConfig.storageMode})`,
+      `Nihongo Studio server listening on http://${serverHost}:${PORT} (env=${runtimeConfig.nodeEnv}, storage=${runtimeConfig.storageMode})`,
     );
   });
 }
 
 startServer().catch((err) => {
-  console.error(`Failed to start Nihongo Studio server: ${scrubDatabaseSecrets(err instanceof Error ? `${err.name}: ${err.message}` : "Unknown error")}`);
+  console.error(
+    `Failed to start Nihongo Studio server: ${scrubDatabaseSecrets(err instanceof Error ? `${err.name}: ${err.message}` : "Unknown error")}`,
+  );
   process.exit(1);
 });

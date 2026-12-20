@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { TranscriptSentence } from '../src/types';
 import { formatTranscriptTimeRange, parseSubtitleContent, parseTranscriptImportFile, serializeTranscriptForEditing } from '../src/utils/subtitleParser';
+import { addMissingTranscriptHiragana } from '../src/services/transcriptHiragana';
 import {
   computeCenteredScrollTop,
   findActiveSubtitleSentence,
@@ -28,7 +29,7 @@ function makeSentence(
   };
 }
 
-function run() {
+async function run() {
   // 1. Unavailable timestamps must not produce active sync
   {
     const sentences = [makeSentence('s1', 0, 5), makeSentence('s2', 5, 10)];
@@ -254,7 +255,63 @@ function run() {
     console.log('PASS: SRT, VTT, and untimed TXT transcript imports preserve Japanese text and never fabricate timestamps');
   }
 
+  // 10. Imported Japanese receives local Hiragana without changing cue identity, text, or timing.
+  {
+    const firstJapanese = '\u4eca\u65e5\u306f\u5b66\u6821\u3078\u884c\u304d\u307e\u3059\u3002';
+    const mixedJapanese = '\u30b3\u30fc\u30d2\u30fc\u3092\u98f2\u307f\u307e\u3059\uff01';
+    const source = parseTranscriptImportFile(
+      `1\n00:00:01,000 --> 00:00:02,500\n${firstJapanese}\n\n2\n00:00:03,000 --> 00:00:04,000\n${mixedJapanese}\n`,
+      'two-cues.srt'
+    ).items;
+    const result = await addMissingTranscriptHiragana(source);
+    assert.equal(result.items.length, 2);
+    assert.equal(result.items[0].japanese, firstJapanese, 'original Japanese stays exact');
+    assert.equal(result.items[0].hiragana, '\u304d\u3087\u3046\u306f\u304c\u3063\u3053\u3046\u3078\u3044\u304d\u307e\u3059\u3002');
+    assert.equal(result.items[1].hiragana, '\u3053\u30fc\u3072\u30fc\u3092\u306e\u307f\u307e\u3059\uff01');
+    assert.equal(result.items[0].id, source[0].id, 'cue identity stays intact');
+    assert.equal(result.items[0].startTime, 1);
+    assert.equal(result.items[0].endTime, 2.5);
+    assert.equal(result.items[1].startTime, 3);
+    assert.equal(result.items[1].endTime, 4);
+    assert.equal(result.items[0].burmese, '');
+    console.log('PASS: Local Hiragana conversion preserves Japanese, punctuation, cue identity, and timestamps');
+  }
+
+  // 11. Existing manual readings survive enrichment, empty text stays empty, and stored fields round-trip.
+  {
+    const japanese = '\u6df7\u3058\u308a\u6587\u3067\u3059\u3002';
+    const manualItem = {
+      id: 'manual-cue', startTime: 7, endTime: 8, timestampsAvailable: true,
+      text: japanese, japanese, hiragana: '\u624b\u52d5\u8aad\u307f', burmese: '',
+    };
+    const emptyItem = {
+      id: 'empty', startTime: null, endTime: null, timestampsAvailable: false,
+      text: '', japanese: '', hiragana: '', burmese: '',
+    };
+    const preserved = await addMissingTranscriptHiragana([manualItem, emptyItem]);
+    assert.equal(preserved.items[0].japanese, japanese);
+    assert.equal(preserved.items[0].hiragana, manualItem.hiragana, 'manually edited Hiragana is not overwritten');
+    assert.equal(preserved.items[1].hiragana, '', 'empty text gets no placeholder reading');
+
+    const serialized = serializeTranscriptForEditing([{
+      startTime: manualItem.startTime,
+      endTime: manualItem.endTime,
+      japanese: manualItem.japanese,
+      hiragana: manualItem.hiragana,
+      burmese: manualItem.burmese,
+    }]);
+    const reloaded = parseTranscriptImportFile(serialized, 'manual.txt').items[0];
+    assert.equal(reloaded.japanese, manualItem.japanese);
+    assert.equal(reloaded.hiragana, manualItem.hiragana);
+    assert.equal(reloaded.startTime, manualItem.startTime);
+    assert.equal(reloaded.endTime, manualItem.endTime);
+    console.log('PASS: Empty input, manual Hiragana, and saved transcript field round-trip');
+  }
+
   console.log('All Listening Sync automated tests passed.');
 }
 
-run();
+void run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
