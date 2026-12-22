@@ -894,8 +894,11 @@ async function extractLanguageTrack(
 
 export class YoutubeSubtitleService {
   private activeExtractions = 0;
+  private readonly options: YoutubeSubtitleServiceOptions;
 
-  constructor(private readonly options: YoutubeSubtitleServiceOptions = {}) {}
+  constructor(options: YoutubeSubtitleServiceOptions = {}) {
+    this.options = options;
+  }
 
   private resolveOptions(): ResolvedServiceOptions {
     const executablePath = this.options.executablePath?.trim() ?? "";
