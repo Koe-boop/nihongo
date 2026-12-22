@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Guest transcript IndexedDB import test</title>
+  </head>
+  <body>
+    <h1>Guest transcript IndexedDB import test</h1>
+    <p id="status">Running…</p>
+    <pre id="results"></pre>
+    <script type="module">
+      import { db } from "/src/database/db.ts";
+
+      const status = document.querySelector("#status");
+      const results = document.querySelector("#results");
+      const testDatabaseName = `nihongo_guest_import_${crypto.randomUUID()}`;
+      const originalOpen = indexedDB.open.bind(indexedDB);
+      const originalOpenDescriptor = Object.getOwnPropertyDescriptor(indexedDB, "open");
+      let connection = null;
+      let databaseCreated = false;
+      let passed = 0;
+      let failed = 0;
+
+      function report(kind, message) {
+        if (kind === "PASS") passed += 1;
+        else failed += 1;
+        results.textContent += `${kind}: ${message}\n`;
+      }
+
+      function assert(condition, message) {
+        report(condition ? "PASS" : "FAIL", message);
+      }
+
+      async function cleanup() {
+        if (originalOpenDescriptor) {
+          Object.defineProperty(indexedDB, "open", originalOpenDescriptor);
+        } else {
+          delete indexedDB.open;
+        }
+        connection?.close();
+        connection = null;
+        if (!databaseCreated) return;
+        await new Promise((resolve, reject) => {
+          const deletion = indexedDB.deleteDatabase(testDatabaseName);
+          deletion.onsuccess = () => resolve();
+          deletion.onerror = () => reject(deletion.error);
+          deletion.onblocked = () => reject(new Error("Guest test database deletion was blocked."));
+        });
+      }
+
+      try {
+        if (typeof indexedDB.databases !== "function") {
+          throw new Error("indexedDB.databases() is required for the isolated absence check.");
+        }
+        const existing = await indexedDB.databases();
+        if (existing.some((entry) => entry.name === testDatabaseName)) {
+          throw new Error("The generated guest test database already exists.");
+        }
+
+        Object.defineProperty(indexedDB, "open", {
+          configurable: true,
+          writable: true,
+          value(name, version) {
+            if (name !== "nihongo_studio_db") {
+              throw new Error(`Unexpected production database open: ${name}`);
+            }
+            const request = originalOpen(testDatabaseName, version);
+            request.addEventListener("upgradeneeded", (event) => {
+              if (event.oldVersion === 0) databaseCreated = true;
+            });
+            request.addEventListener("success", () => {
+              connection = request.result;
+            });
+            return request;
+          },
+        });
+
+        const now = new Date().toISOString();
+        const records = [
+          {
+            language: "ja",
+            materialId: "guest-material-ja",
+            transcriptId: "guest-transcript-ja",
+            sentenceId: "cue-ja",
+            japanese: "今日は学校へ行きます。",
+            english: "",
+            hiragana: "きょうはがっこうへいきます。",
+            burmese: "ကျွန်ုပ်သည် ယနေ့ ကျောင်းသို့ သွားသည်။",
+          },
+          {
+            language: "en",
+            materialId: "guest-material-en",
+            transcriptId: "guest-transcript-en",
+            sentenceId: "cue-en",
+            japanese: "",
+            english: "Good morning.",
+            hiragana: "",
+            burmese: "မင်္ဂလာပါ။",
+          },
+        ];
+
+        for (const record of records) {
+          const material = {
+            id: record.materialId,
+            title: `Guest ${record.language} import`,
+            sourceType: "youtube",
+            sourceLabel: "Guest IndexedDB test",
+            sourceUrl: "https://www.youtube.com/watch?v=tuNxsrFgOVw",
+            embedUrl: "https://www.youtube.com/embed/tuNxsrFgOVw",
+            videoId: "tuNxsrFgOVw",
+            transcriptId: record.transcriptId,
+            transcriptStatus: "completed",
+            durationSeconds: 2.5,
+            level: "N4",
+            isSample: false,
+            lastPlayedPosition: 0,
+            createdAt: now,
+            lastAccessedAt: now,
+          };
+          const transcript = {
+            id: record.transcriptId,
+            materialId: record.materialId,
+            videoId: "tuNxsrFgOVw",
+            language: record.language,
+            timestampsAvailable: true,
+            isSample: false,
+            createdAt: now,
+            sentences: [
+              {
+                id: `sentence-${record.language}`,
+                sentenceId: record.sentenceId,
+                transcriptId: record.transcriptId,
+                index: 0,
+                startTime: 1,
+                endTime: 2.5,
+                timestampsAvailable: true,
+                japanese: record.japanese,
+                english: record.english || undefined,
+                hiragana: record.hiragana,
+                romaji: "",
+                burmese: record.burmese,
+              },
+            ],
+          };
+          await db.saveMaterial(material);
+          await db.saveTranscript(transcript);
+        }
+
+        assert(databaseCreated, "guest import used the isolated IndexedDB database");
+        const materials = await db.getMaterials();
+        const transcripts = await db.getTranscripts();
+        for (const record of records) {
+          assert(materials.some((material) => material.id === record.materialId), `${record.language}: guest material persisted`);
+          const transcript = transcripts.find((item) => item.id === record.transcriptId);
+          assert(Boolean(transcript), `${record.language}: guest transcript persisted`);
+          const sentence = transcript?.sentences[0];
+          assert(sentence?.sentenceId === record.sentenceId, `${record.language}: cue ID preserved`);
+          assert(sentence?.japanese === record.japanese, `${record.language}: Japanese source preserved`);
+          assert((sentence?.english ?? "") === record.english, `${record.language}: English source preserved`);
+          assert(sentence?.startTime === 1 && sentence?.endTime === 2.5, `${record.language}: timestamps preserved`);
+          assert(sentence?.hiragana === record.hiragana, `${record.language}: Hiragana preserved`);
+          assert(sentence?.burmese === record.burmese, `${record.language}: Burmese preserved`);
+          assert(sentence?.romaji === "", `${record.language}: no Romaji introduced`);
+          const sentences = await db.getTranscriptSentences(record.transcriptId);
+          assert(sentences.length === 1 && sentences[0].sentenceId === record.sentenceId, `${record.language}: sentence row reloads with the same cue ID`);
+        }
+
+        status.textContent = `${passed} passed; ${failed} failed`;
+        status.className = failed === 0 ? "pass" : "fail";
+      } catch (error) {
+        report("FAIL", error?.stack ?? String(error));
+        status.textContent = `${passed} passed; ${failed} failed`;
+        status.className = "fail";
+      } finally {
+        try {
+          await cleanup();
+        } catch (error) {
+          report("FAIL", `cleanup: ${error?.stack ?? error}`);
+          status.textContent = `${passed} passed; ${failed} failed`;
+          status.className = "fail";
+        }
+      }
+    </script>
+  </body>
+</html>
