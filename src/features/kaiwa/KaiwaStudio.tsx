@@ -578,23 +578,23 @@ export function KaiwaStudio() {
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-[#172033] text-white">
+      <section className="relative overflow-hidden rounded-3xl bg-chrome text-white">
         <img
           src="/src/assets/images/kaiwa_cafe_conversation_1797070437963.jpg"
           alt="Japanese cafe conversation setting"
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0F172A]/92 via-[#172033]/82 to-[#1E3A8A]/70" />
+        <div className="absolute inset-0 bg-gradient-to-r from-stone-950/90 via-stone-900/75 to-stone-800/55" />
         <div className="relative z-10 p-6 sm:p-7 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-2 max-w-2xl">
-            <p className="text-xs font-medium text-sky-200">
+            <p className="text-xs font-medium text-stone-300">
               Gemini Live Bidirectional Audio · Native Japanese Tutor
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
               Live AI Kaiwa Studio
             </h1>
-            <p className="text-xs sm:text-sm text-slate-200/90 leading-relaxed">
+            <p className="text-xs sm:text-sm text-stone-200/90 leading-relaxed">
               Speak naturally in Japanese. Your AI conversation partner listens in real time, responds with voice, suggests natural phrasing, and explains tricky points in Burmese.
             </p>
           </div>
@@ -613,9 +613,9 @@ export function KaiwaStudio() {
       </section>
 
       {/* Mode & Difficulty Settings */}
-      <section className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 sm:p-5 space-y-4">
+      <section className="rounded-2xl bg-surface border border-line p-4 sm:p-5 space-y-4">
         <div className="space-y-2">
-          <span className="block text-xs font-medium text-[#64748B] dark:text-slate-400">
+          <span className="block text-xs font-medium text-text-muted">
             Conversation Mode
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -627,8 +627,8 @@ export function KaiwaStudio() {
                 onClick={() => setSelectedMode(mode)}
                 className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-60 ${
                   selectedMode === mode
-                    ? 'bg-[#2563EB] text-white'
-                    : 'bg-[#F5F8FF] dark:bg-slate-800 text-[#172033] dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+                    ? 'bg-accent text-on-accent'
+                    : 'bg-surface-2 text-text hover:bg-line'
                 }`}
               >
                 {mode}
@@ -637,9 +637,9 @@ export function KaiwaStudio() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-line">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400 mr-1">
+            <span className="text-xs font-medium text-text-muted mr-1">
               Difficulty:
             </span>
             {KAIWA_LEVELS.map((lvl) => (
@@ -650,8 +650,8 @@ export function KaiwaStudio() {
                 onClick={() => setSelectedLevel(lvl)}
                 className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-60 ${
                   selectedLevel === lvl
-                    ? 'bg-[#0EA5E9] text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-[#64748B] dark:text-slate-400'
+                    ? 'bg-accent text-on-accent'
+                    : 'bg-surface-2 text-text-muted'
                 }`}
               >
                 {lvl}
@@ -660,13 +660,13 @@ export function KaiwaStudio() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400">
+            <label className="inline-flex items-center gap-1.5 text-xs text-text-muted">
               <span className="font-medium">Voice:</span>
               <select
                 value={selectedVoice}
                 disabled={isLiveActive}
                 onChange={(e) => setSelectedVoice(e.target.value)}
-                className="h-8 px-2 rounded-lg bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-[#172033] dark:text-slate-200 disabled:opacity-60"
+                className="h-8 px-2 rounded-lg bg-surface-2 border border-line text-xs text-text disabled:opacity-60"
               >
                 {VOICE_OPTIONS.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -682,8 +682,8 @@ export function KaiwaStudio() {
                 onClick={() => setAutoSpeakTextReplies((v) => !v)}
                 className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                   autoSpeakTextReplies
-                    ? 'bg-[#0EA5E9]/15 text-[#0284C7] dark:text-[#38BDF8]'
-                    : 'bg-slate-100 dark:bg-slate-800 text-[#64748B] dark:text-slate-400'
+                    ? 'bg-accent/10 text-accent-strong dark:text-accent'
+                    : 'bg-surface-2 text-text-muted'
                 }`}
               >
                 Auto-Speak: {autoSpeakTextReplies ? 'On' : 'Off'}
@@ -701,8 +701,8 @@ export function KaiwaStudio() {
                 onClick={l.toggle}
                 className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                   l.active
-                    ? 'bg-[#2563EB]/12 text-[#2563EB] dark:bg-[#3B82F6]/20 dark:text-[#60A5FA]'
-                    : 'bg-slate-100 dark:bg-slate-800 text-[#64748B] dark:text-slate-400'
+                    ? 'bg-accent/10 text-accent-strong dark:text-accent'
+                    : 'bg-surface-2 text-text-muted'
                 }`}
               >
                 {l.label}
@@ -715,24 +715,24 @@ export function KaiwaStudio() {
       {/* Live Voice Stage + Live Transcript Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Live Voice Control Panel */}
-        <section className="lg:col-span-5 rounded-3xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-6 flex flex-col items-center text-center space-y-5">
+        <section className="lg:col-span-5 rounded-3xl bg-surface border border-line p-6 flex flex-col items-center text-center space-y-5">
           <div className="space-y-1">
             <p
               className={`text-xs font-semibold ${
                 connectionState === 'error'
-                  ? 'text-red-600 dark:text-red-400'
+                  ? 'text-danger'
                   : voiceTurnState === 'user-speaking'
-                    ? 'text-[#16A34A] dark:text-emerald-400'
+                    ? 'text-success'
                     : voiceTurnState === 'ai-responding'
-                      ? 'text-[#8B5CF6] dark:text-[#A78BFA]'
+                      ? 'text-accent-strong dark:text-accent'
                       : isLiveActive
-                        ? 'text-[#2563EB] dark:text-[#38BDF8]'
-                        : 'text-[#64748B] dark:text-slate-400'
+                        ? 'text-accent-strong dark:text-accent'
+                        : 'text-text-muted'
               }`}
             >
               {statusBadgeText}
             </p>
-            <h2 className="text-lg font-bold text-[#172033] dark:text-slate-100">
+            <h2 className="text-lg font-bold text-text">
               {selectedMode} · {selectedLevel}
             </h2>
           </div>
@@ -751,16 +751,16 @@ export function KaiwaStudio() {
               }
               className={`w-28 h-28 rounded-full flex items-center justify-center shadow-xl transition-transform active:scale-95 ${
                 connectionState === 'error'
-                  ? 'bg-red-600 text-white'
+                  ? 'bg-danger text-white dark:text-base'
                   : voiceTurnState === 'ai-responding'
-                    ? 'bg-gradient-to-br from-[#8B5CF6] to-[#2563EB] text-white shadow-violet-600/25'
+                    ? 'bg-gradient-to-br from-accent to-accent-strong text-on-accent shadow-accent/20'
                     : voiceTurnState === 'user-speaking'
-                      ? 'bg-gradient-to-br from-[#16A34A] to-[#0EA5E9] text-white shadow-emerald-600/25'
+                      ? 'bg-gradient-to-br from-success to-accent text-on-accent shadow-accent/20'
                       : isLiveActive
                         ? isMicMuted
-                          ? 'bg-slate-600 text-white'
-                          : 'bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] text-white shadow-blue-600/25'
-                        : 'bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] hover:brightness-105 text-white shadow-blue-600/25'
+                          ? 'bg-stone-600 text-white'
+                          : 'bg-gradient-to-br from-accent to-accent-strong text-on-accent shadow-accent/20'
+                        : 'bg-gradient-to-br from-accent to-accent-strong hover:brightness-105 text-on-accent shadow-accent/20'
               }`}
             >
               {isLiveActive ? (
@@ -785,12 +785,12 @@ export function KaiwaStudio() {
                 key={idx}
                 className={`w-1.5 rounded-full transition-all duration-100 ${
                   voiceTurnState === 'ai-responding'
-                    ? 'bg-[#8B5CF6]'
+                    ? 'bg-accent'
                     : voiceTurnState === 'user-speaking'
-                      ? 'bg-[#16A34A]'
+                      ? 'bg-success'
                       : isLiveActive
-                        ? 'bg-[#2563EB] dark:bg-[#38BDF8]'
-                        : 'bg-slate-300 dark:bg-slate-700'
+                        ? 'bg-accent'
+                        : 'bg-stone-300 dark:bg-text-muted/30'
                 }`}
                 style={{ height: `${Math.max(6, Math.round(level * 44))}px` }}
               />
@@ -803,7 +803,7 @@ export function KaiwaStudio() {
               <button
                 type="button"
                 onClick={() => void startLiveConversation()}
-                className="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
+                className="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-accent text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent text-sm font-semibold flex items-center justify-center gap-2 shadow-sm"
               >
                 <PhoneCall className="w-4 h-4" />
                 <span>Start Live Conversation</span>
@@ -815,8 +815,8 @@ export function KaiwaStudio() {
                   onClick={() => setIsMicMuted((m) => !m)}
                   className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 ${
                     isMicMuted
-                      ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
-                      : 'bg-slate-100 dark:bg-slate-800 text-[#172033] dark:text-slate-100'
+                      ? 'bg-warning-soft text-warning'
+                      : 'bg-surface-2 text-text'
                   }`}
                 >
                   {isMicMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -825,7 +825,7 @@ export function KaiwaStudio() {
                 <button
                   type="button"
                   onClick={stopLiveConversation}
-                  className="min-h-[46px] px-3 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                  className="min-h-[46px] px-3 py-2.5 rounded-xl bg-danger hover:brightness-95 text-white dark:text-base text-xs font-semibold flex items-center justify-center gap-1.5"
                 >
                   <PhoneOff className="w-4 h-4" />
                   <span>End Session</span>
@@ -835,15 +835,15 @@ export function KaiwaStudio() {
           </div>
 
           {connectionError && (
-            <div className="w-full rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-4 text-left space-y-2.5">
-              <div className="flex items-start gap-2 text-xs text-red-700 dark:text-red-300">
+            <div className="w-full rounded-2xl bg-danger-soft border border-danger/40 p-4 text-left space-y-2.5">
+              <div className="flex items-start gap-2 text-xs text-danger">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span className="leading-relaxed">{connectionError}</span>
               </div>
               <button
                 type="button"
                 onClick={() => void startLiveConversation()}
-                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold"
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-danger text-white dark:text-base text-xs font-semibold"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Reconnect</span>
@@ -853,8 +853,8 @@ export function KaiwaStudio() {
         </section>
 
         {/* Live Transcript Stream */}
-        <section className="lg:col-span-7 rounded-3xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 overflow-hidden flex flex-col">
-          <div className="px-5 py-3.5 bg-[#F5F8FF] dark:bg-slate-900/70 border-b border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400">
+        <section className="lg:col-span-7 rounded-3xl bg-surface border border-line overflow-hidden flex flex-col">
+          <div className="px-5 py-3.5 bg-surface-2 border-b border-line flex items-center justify-between gap-2 text-xs text-text-muted">
             <span className="font-medium">Live Conversation Transcript</span>
             <span className="font-mono-tabular">
               {messages.length} saved turns
@@ -864,13 +864,13 @@ export function KaiwaStudio() {
           <div className="p-5 space-y-4 min-h-[360px] max-h-[540px] overflow-y-auto">
             {messages.length === 0 && !liveUserTranscript && !liveAiTranscript ? (
               <div className="py-12 text-center space-y-2">
-                <div className="w-11 h-11 mx-auto rounded-2xl bg-[#2563EB]/10 dark:bg-[#3B82F6]/15 text-[#2563EB] dark:text-[#60A5FA] flex items-center justify-center">
+                <div className="w-11 h-11 mx-auto rounded-2xl bg-accent/10 text-accent-strong dark:text-accent flex items-center justify-center">
                   <MessageSquare className="w-5 h-5" />
                 </div>
-                <p className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+                <p className="text-sm font-semibold text-text">
                   Start speaking Japanese with AI Sensei
                 </p>
-                <p className="text-xs text-[#64748B] dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+                <p className="text-xs text-text-muted max-w-md mx-auto leading-relaxed">
                   Click &quot;Start Live Conversation&quot; to open a real-time Gemini Live voice stream. Your Japanese speech and AI replies will transcribe here automatically with Hiragana, Romaji, and Burmese translations.
                 </p>
               </div>
@@ -886,8 +886,8 @@ export function KaiwaStudio() {
                       <div
                         className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-4 py-3.5 space-y-1.5 ${
                           isUser
-                            ? 'bg-[#2563EB] text-white'
-                            : 'bg-[#F5F8FF] dark:bg-slate-800/90 text-[#172033] dark:text-slate-100 border border-slate-200/70 dark:border-slate-700/70'
+                            ? 'bg-accent text-on-accent'
+                            : 'bg-surface-2 text-text border border-line'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3">
@@ -901,8 +901,8 @@ export function KaiwaStudio() {
                               aria-label="Replay spoken phrase"
                               className={`p-1 rounded-lg shrink-0 ${
                                 isUser
-                                  ? 'text-sky-100 hover:bg-white/15'
-                                  : 'text-[#2563EB] dark:text-[#38BDF8] hover:bg-white dark:hover:bg-slate-700'
+                                  ? 'text-on-accent hover:bg-black/10'
+                                  : 'text-accent-strong dark:text-accent hover:bg-surface'
                               }`}
                             >
                               <Volume2 className="w-4 h-4" />
@@ -913,7 +913,7 @@ export function KaiwaStudio() {
                         {showHiragana && msg.hiragana && (
                           <p
                             className={`font-jp text-xs ${
-                              isUser ? 'text-sky-100' : 'text-[#2563EB] dark:text-[#38BDF8]'
+                              isUser ? 'text-on-accent/70' : 'text-accent-strong dark:text-accent'
                             }`}
                           >
                             {msg.hiragana}
@@ -922,7 +922,7 @@ export function KaiwaStudio() {
                         {showRomaji && msg.romaji && (
                           <p
                             className={`text-xs ${
-                              isUser ? 'text-sky-100/85' : 'text-[#64748B] dark:text-slate-400'
+                              isUser ? 'text-on-accent/70' : 'text-text-muted'
                             }`}
                           >
                             {msg.romaji}
@@ -931,7 +931,7 @@ export function KaiwaStudio() {
                         {showBurmese && msg.burmese && (
                           <p
                             className={`font-mm text-xs sm:text-sm pt-1 leading-relaxed ${
-                              isUser ? 'text-white/95' : 'text-[#172033]/90 dark:text-slate-200'
+                              isUser ? 'text-on-accent/90' : 'text-text/90'
                             }`}
                           >
                             {msg.burmese}
@@ -941,8 +941,8 @@ export function KaiwaStudio() {
                           <div
                             className={`mt-2 pt-2 border-t text-xs space-y-1 ${
                               isUser
-                                ? 'border-white/20 text-sky-100'
-                                : 'border-slate-200/80 dark:border-slate-700 text-[#64748B] dark:text-slate-300'
+                                ? 'border-on-accent/25 text-on-accent/80'
+                                : 'border-line text-text-muted'
                             }`}
                           >
                             {msg.naturalSuggestion && (
@@ -959,7 +959,7 @@ export function KaiwaStudio() {
                           </div>
                         )}
                       </div>
-                      <span className="mt-1 px-1 text-[11px] text-[#64748B] dark:text-slate-500">
+                      <span className="mt-1 px-1 text-[11px] text-text-muted">
                         {isUser ? 'You' : 'AI Sensei'}
                       </span>
                     </div>
@@ -969,19 +969,19 @@ export function KaiwaStudio() {
                 {/* Active Streaming Bubbles */}
                 {liveUserTranscript && (
                   <div className="flex flex-col items-end">
-                    <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-[#2563EB]/85 text-white">
+                    <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-accent/85 text-on-accent">
                       <p className="font-jp text-sm sm:text-base">{liveUserTranscript}</p>
                     </div>
-                    <span className="mt-1 px-1 text-[11px] text-[#64748B]">You · Speaking...</span>
+                    <span className="mt-1 px-1 text-[11px] text-text-muted">You · Speaking...</span>
                   </div>
                 )}
 
                 {liveAiTranscript && (
                   <div className="flex flex-col items-start">
-                    <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-[#F5F8FF] dark:bg-slate-800 border border-[#2563EB]/40 text-[#172033] dark:text-slate-100">
+                    <div className="max-w-[85%] rounded-2xl px-4 py-3 bg-surface-2 border border-accent/40 text-text">
                       <p className="font-jp text-sm sm:text-base">{liveAiTranscript}</p>
                     </div>
-                    <span className="mt-1 px-1 text-[11px] text-[#8B5CF6]">AI Sensei · Speaking...</span>
+                    <span className="mt-1 px-1 text-[11px] text-accent-strong dark:text-accent">AI Sensei · Speaking...</span>
                   </div>
                 )}
                 <div ref={chatBottomRef} />
@@ -992,7 +992,7 @@ export function KaiwaStudio() {
           {/* Text Input: works in Live Voice session AND offline/text AI Sensei mode */}
           <form
             onSubmit={handleSendTextMessage}
-            className="p-3 sm:p-4 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A] flex items-center gap-2"
+            className="p-3 sm:p-4 border-t border-line bg-surface flex items-center gap-2"
           >
             <input
               type="text"
@@ -1004,14 +1004,14 @@ export function KaiwaStudio() {
                   ? 'Type a Japanese message during live session...'
                   : 'Type Japanese or English to chat with AI Sensei...'
               }
-              className="flex-1 h-11 px-4 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-jp focus:outline-none focus:ring-2 focus:ring-[#2563EB] disabled:opacity-60"
+              className="flex-1 h-11 px-4 rounded-xl bg-surface-2 border border-line text-sm font-jp focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-60"
             />
 
             <button
               type="submit"
               disabled={isSendingText || !draftText.trim()}
               aria-label="Send message to AI Sensei"
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong disabled:opacity-50 text-on-accent hover:text-white dark:hover:text-on-accent text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
             >
               {isSendingText ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

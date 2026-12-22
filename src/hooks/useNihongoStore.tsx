@@ -167,6 +167,15 @@ interface NihongoStoreValue {
 
 const NihongoStoreContext = createContext<NihongoStoreValue | null>(null);
 
+export function preservePreviousTranscriptFields(
+  item: { hiragana?: string; burmese?: string },
+  previous: { hiragana?: string; burmese?: string } | undefined,
+): void {
+  if (!previous) return;
+  if (!item.hiragana?.trim()) item.hiragana = previous.hiragana;
+  if (!item.burmese?.trim()) item.burmese = previous.burmese;
+}
+
 export function NihongoStoreProvider({ children }: { children: React.ReactNode }) {
   const { pushToast } = useToast();
 
@@ -1388,8 +1397,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
               item.endTime = previous.endTime;
               item.timestampsAvailable = previous.timestampsAvailable ?? true;
             }
-            item.hiragana ??= previous.hiragana;
-            item.burmese ??= previous.burmese;
+            preservePreviousTranscriptFields(item, previous);
           });
         }
         if (items.length === 0) {
@@ -1529,8 +1537,12 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
         if (options && 'videoTitle' in options) {
           fetchedTitle = options.videoTitle ?? null;
         } else {
-          const meta = await fetchYouTubeMetadata(parsed.canonicalUrl);
-          fetchedTitle = meta?.title ?? null;
+          try {
+            const meta = await fetchYouTubeMetadata(parsed.canonicalUrl);
+            fetchedTitle = meta.title;
+          } catch {
+            fetchedTitle = null;
+          }
         }
       }
 

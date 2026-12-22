@@ -9,7 +9,8 @@ type PublicApiBucket =
   | "uploads"
   | "upload-chunks"
   | "media-access"
-  | "jobs";
+  | "jobs"
+  | "youtube-subtitles";
 
 type PublicApiProtectionOptions = Partial<
   Record<PublicApiBucket, { windowMs: number; maxAttempts: number }>
@@ -40,6 +41,7 @@ const DEFAULT_LIMITS: Record<
   "upload-chunks": { windowMs: 60_000, maxAttempts: 180 },
   "media-access": { windowMs: 60_000, maxAttempts: 120 },
   jobs: { windowMs: 60_000, maxAttempts: 20 },
+  "youtube-subtitles": { windowMs: 60_000, maxAttempts: 10 },
 };
 
 function bucketForRequest(req: Request): PublicApiBucket | null {
@@ -63,6 +65,9 @@ function bucketForRequest(req: Request): PublicApiBucket | null {
   ) {
     return "media-access";
   }
+  if (method === "POST" && path === "/listening-studio/youtube/subtitles") {
+    return "youtube-subtitles";
+  }
   if (method === "POST" && path.startsWith("/jobs/")) {
     return "jobs";
   }
@@ -75,6 +80,7 @@ function bucketForRequest(req: Request): PublicApiBucket | null {
         "/kaiwa/enrich",
         "/vocab/extract",
         "/translate-sentences",
+        "/listening-studio/subtitles/translate",
       ].includes(path)) ||
     (method === "GET" && path === "/youtube/metadata")
   ) {

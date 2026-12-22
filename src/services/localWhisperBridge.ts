@@ -1,4 +1,16 @@
+import { Capacitor } from '@capacitor/core';
+
 export const LOCAL_WHISPER_BRIDGE_URL = 'http://127.0.0.1:43187';
+
+export function isLocalWhisperSupported(): boolean {
+  return Capacitor.getPlatform() !== 'android';
+}
+
+function assertLocalWhisperSupported(): void {
+  if (!isLocalWhisperSupported()) {
+    throw new Error('Local Whisper is not available on Android.');
+  }
+}
 
 export type LocalWhisperProgress = {
   stage: 'receiving' | 'converting' | 'transcribing' | 'completed' | 'failed';
@@ -10,6 +22,7 @@ export type LocalWhisperProgress = {
 type LoopbackRequestInit = RequestInit & { targetAddressSpace?: 'loopback' };
 
 function loopbackFetch(url: string, init: RequestInit, token: string) {
+  assertLocalWhisperSupported();
   const headers = new Headers(init.headers);
   headers.set('Authorization', `Bearer ${token}`);
   return fetch(url, {

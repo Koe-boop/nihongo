@@ -5,7 +5,7 @@ services:
     name: nihongo-studio
     runtime: node
     plan: starter
-    buildCommand: bun install --frozen-lockfile && bun run build
+    buildCommand: bun install --frozen-lockfile && bun run build && mkdir -p bin && curl -fSL -o bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp && echo "64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf  bin/yt-dlp" | sha256sum -c - && chmod +x bin/yt-dlp
     startCommand: npm run start:prod
     healthCheckPath: /api/health
     autoDeployTrigger: off
@@ -36,6 +36,10 @@ services:
         value: "24"
       - key: R2_REGION
         value: auto
+      - key: YT_DLP_PATH
+        value: /opt/render/project/src/bin/yt-dlp
+      - key: APP_URL
+        value: https://nihongo-wxkg.onrender.com
       # Secret values are entered in the hosting dashboard, never committed here.
       - key: DATABASE_URL
         sync: false

@@ -63,18 +63,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const renderSyncIcon = (sizeClass = 'w-[18px] h-[18px]') => {
     if (diagnostics.status === 'syncing' || isSyncing) {
-      return <RefreshCw className={`${sizeClass} shrink-0 animate-spin text-[#2563EB] dark:text-[#38BDF8]`} />;
+      return <RefreshCw className={`${sizeClass} shrink-0 animate-spin text-accent-strong dark:text-accent`} />;
     }
     if (diagnostics.status === 'offline' || diagnostics.status === 'local-only') {
       return <CloudOff className={`${sizeClass} shrink-0`} />;
     }
     if (diagnostics.status === 'failed' || diagnostics.status === 'conflict') {
-      return <AlertTriangle className={`${sizeClass} shrink-0 text-amber-500`} />;
+      return <AlertTriangle className={`${sizeClass} shrink-0 text-warning`} />;
     }
     if (diagnostics.status === 'synced') {
-      return <CheckCircle2 className={`${sizeClass} shrink-0 text-emerald-600 dark:text-emerald-400`} />;
+      return <CheckCircle2 className={`${sizeClass} shrink-0 text-success`} />;
     }
-    return <Cloud className={`${sizeClass} shrink-0 text-[#2563EB] dark:text-[#38BDF8]`} />;
+    return <Cloud className={`${sizeClass} shrink-0 text-accent-strong dark:text-accent`} />;
   };
 
   const openAccountTab = () => {
@@ -88,19 +88,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div
       className={`${
         lockViewport ? 'h-dvh overflow-hidden' : 'min-h-screen'
-      } bg-[#F5F8FF] dark:bg-[#080E1E] text-[#172033] dark:text-slate-100 flex flex-col md:flex-row`}
+      } bg-base text-text flex flex-col md:flex-row`}
     >
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:flex-col md:w-64 lg:w-72 md:fixed md:inset-y-0 md:left-0 bg-white dark:bg-[#0F172A] border-r border-slate-200/80 dark:border-slate-800/90 z-30">
+      <aside className="hidden md:flex md:flex-col md:w-64 lg:w-72 md:fixed md:inset-y-0 md:left-0 bg-surface border-r border-line z-30">
         <div className="px-6 pt-7 pb-6 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] flex items-center justify-center text-white font-jp font-bold text-lg shadow-sm shadow-blue-600/20 shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent to-accent-strong flex items-center justify-center text-white font-jp font-bold text-lg shadow-sm shrink-0">
             日
           </div>
           <div className="min-w-0">
-            <span className="block text-base font-bold tracking-tight text-[#172033] dark:text-slate-100 whitespace-nowrap">
+            <span className="block text-base font-bold tracking-tight text-text whitespace-nowrap">
               Nihongo Studio
             </span>
-            <span className="block text-xs text-[#64748B] dark:text-slate-400 truncate">
+            <span className="block text-xs text-text-muted truncate">
               Personal Japanese Workspace
             </span>
           </div>
@@ -117,8 +117,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setActiveTab(item.id)}
                 className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                   isActive
-                    ? 'bg-[#2563EB] text-white shadow-sm shadow-blue-600/20'
-                    : 'text-[#64748B] dark:text-slate-400 hover:bg-[#F5F8FF] dark:hover:bg-slate-800/70 hover:text-[#172033] dark:hover:text-slate-100'
+                    ? 'bg-accent text-on-accent shadow-sm'
+                    : 'text-text-muted hover:bg-surface-2 hover:text-text'
                 }`}
               >
                 <Icon className="w-[18px] h-[18px] shrink-0" />
@@ -128,12 +128,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/90 space-y-1.5">
+        <div className="p-3 border-t border-line space-y-1.5">
           <button
             type="button"
             data-testid="sidebar-sync-status"
             onClick={handleQuickSyncClick}
-            className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-[#F5F8FF] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 text-[#172033] dark:text-slate-200 hover:bg-blue-50/70 dark:hover:bg-slate-800 transition-colors"
+            className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-base border border-line text-text hover:bg-surface-2 transition-colors"
           >
             <span className="flex items-center gap-2.5 min-w-0">
               {renderSyncIcon('w-4 h-4')}
@@ -147,8 +147,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={openAccountTab}
             className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
               activeTab === 'account'
-                ? 'bg-[#2563EB] text-white shadow-sm shadow-blue-600/20'
-                : 'text-[#64748B] dark:text-slate-400 hover:bg-[#F5F8FF] dark:hover:bg-slate-800/70 hover:text-[#172033] dark:hover:text-slate-100'
+                ? 'bg-accent text-on-accent shadow-sm'
+                : 'text-text-muted hover:bg-surface-2 hover:text-text'
             }`}
           >
             {isAuthenticated ? (
@@ -164,8 +164,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setActiveTab('settings')}
             className={`w-full min-h-[44px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
               activeTab === 'settings'
-                ? 'bg-[#2563EB] text-white shadow-sm shadow-blue-600/20'
-                : 'text-[#64748B] dark:text-slate-400 hover:bg-[#F5F8FF] dark:hover:bg-slate-800/70 hover:text-[#172033] dark:hover:text-slate-100'
+                ? 'bg-accent text-on-accent shadow-sm'
+                : 'text-text-muted hover:bg-surface-2 hover:text-text'
             }`}
           >
             <Settings className="w-[18px] h-[18px] shrink-0" />
@@ -175,11 +175,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={toggleTheme}
-            className="w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-[#64748B] dark:text-slate-400 hover:bg-[#F5F8FF] dark:hover:bg-slate-800/70 hover:text-[#172033] dark:hover:text-slate-100 transition-colors"
+            className="w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium text-text-muted hover:bg-surface-2 hover:text-text transition-colors"
           >
             <span className="flex items-center gap-3 whitespace-nowrap">
               {settings.theme === 'dark' ? (
-                <Sun className="w-[18px] h-[18px] text-[#38BDF8] shrink-0" />
+                <Sun className="w-[18px] h-[18px] text-accent-strong dark:text-accent shrink-0" />
               ) : (
                 <Moon className="w-[18px] h-[18px] shrink-0" />
               )}
@@ -190,19 +190,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={openAccountTab}
-            className="w-full text-left mt-2 pt-3 px-3.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-3 hover:opacity-85 transition-opacity"
+            className="w-full text-left mt-2 pt-3 px-3.5 border-t border-line flex items-center gap-3 hover:opacity-85 transition-opacity"
           >
             <img
               src="/src/assets/images/avatar_learner_1797070436793.jpg"
               alt="Learner profile"
               referrerPolicy="no-referrer"
-              className="w-9 h-9 rounded-full object-cover bg-blue-100 dark:bg-slate-800 shrink-0"
+              className="w-9 h-9 rounded-full object-cover bg-surface-2 shrink-0"
             />
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-[#172033] dark:text-slate-100 truncate">
+              <p className="text-sm font-semibold text-text truncate">
                 {user ? user.displayName : settings.learnerName}
               </p>
-              <p className="text-xs text-[#64748B] dark:text-slate-400 truncate">
+              <p className="text-xs text-text-muted truncate">
                 {user ? user.email : `${settings.japaneseLevel} · Local`}
               </p>
             </div>
@@ -216,17 +216,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           lockViewport
             ? 'pt-2 pb-1 [@media(max-height:539px)]:py-0.5'
             : 'pt-4 pb-2'
-        } bg-[#F5F8FF] dark:bg-[#080E1E]`}
+        } bg-base`}
       >
         <button
           type="button"
           onClick={() => setActiveTab('home')}
           className="flex items-center gap-2 min-h-[44px] min-w-0"
         >
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] flex items-center justify-center text-white font-jp font-bold text-sm shadow-sm shadow-blue-600/20 shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-accent to-accent-strong flex items-center justify-center text-white font-jp font-bold text-sm shadow-sm shrink-0">
             日
           </div>
-          <span className="text-[15px] font-bold tracking-tight text-[#172033] dark:text-slate-100 whitespace-nowrap truncate">
+          <span className="text-[15px] font-bold tracking-tight text-text whitespace-nowrap truncate">
             Nihongo Studio
           </span>
         </button>
@@ -237,11 +237,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             data-testid="mobile-sync-status-btn"
             onClick={handleQuickSyncClick}
             aria-label={`Cloud Sync Status: ${syncBadge.label}`}
-            className="relative min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-[#64748B] dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition-colors"
+            className="relative min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-text-muted hover:bg-surface transition-colors"
           >
             {renderSyncIcon('w-5 h-5')}
             <span
-              className={`absolute top-2.5 right-2 w-2 h-2 rounded-full ring-2 ring-[#F5F8FF] dark:ring-[#080E1E] ${syncBadge.dotClass}`}
+              className={`absolute top-2.5 right-2 w-2 h-2 rounded-full ring-2 ring-base ${syncBadge.dotClass}`}
             />
           </button>
           <button
@@ -250,8 +250,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             aria-label={isAuthenticated ? 'Account & Security' : 'Sign In or Create Account'}
             className={`min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl transition-colors ${
               activeTab === 'account'
-                ? 'bg-[#2563EB] text-white'
-                : 'text-[#64748B] dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                ? 'bg-accent text-on-accent'
+                : 'text-text-muted hover:bg-surface'
             }`}
           >
             {isAuthenticated ? (
@@ -264,7 +264,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={toggleTheme}
             aria-label={settings.theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-[#64748B] dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition-colors"
+            className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-text-muted hover:bg-surface transition-colors"
           >
             {settings.theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
           </button>
@@ -274,8 +274,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             aria-label="Open settings"
             className={`min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl transition-colors ${
               activeTab === 'settings'
-                ? 'bg-[#2563EB] text-white'
-                : 'text-[#64748B] dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                ? 'bg-accent text-on-accent'
+                : 'text-text-muted hover:bg-surface'
             }`}
           >
             <Settings className="w-5 h-5" />
@@ -305,7 +305,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Fixed Bottom Navigation Bar */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/90 pb-safe"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line pb-safe"
       >
         <div className="grid grid-cols-6 h-16 items-center">
           {NAV_ITEMS.map((item) => {
@@ -319,15 +319,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setActiveTab(item.id)}
                 className={`relative h-full min-h-[44px] flex flex-col items-center justify-center gap-1 transition-colors ${
                   isActive
-                    ? 'text-[#2563EB] dark:text-[#38BDF8]'
-                    : 'text-[#64748B] dark:text-slate-400 hover:text-[#172033] dark:hover:text-slate-200'
+                    ? 'text-accent-strong dark:text-accent'
+                    : 'text-text-muted hover:text-text'
                 }`}
               >
                 {isActive && (
-                  <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-[#2563EB] dark:bg-[#38BDF8]" />
+                  <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-accent" />
                 )}
                 <Icon className="w-5 h-5 shrink-0" />
-                <span className="text-[10px] font-medium tracking-tight whitespace-nowrap">
+                <span className={`text-[10px] tracking-tight whitespace-nowrap ${isActive ? 'text-text font-semibold' : 'font-medium'}`}>
                   {item.mobileLabel}
                 </span>
               </button>

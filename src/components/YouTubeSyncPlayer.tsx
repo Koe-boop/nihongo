@@ -297,10 +297,10 @@ export const YouTubeSyncPlayer = forwardRef<YouTubePlayerHandle, YouTubeSyncPlay
     }, [playbackRate, playerReady]);
 
     return (
-      <div className={`relative aspect-video w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-800 ${className}`}>
+      <div className={`relative aspect-video w-full rounded-2xl overflow-hidden bg-chrome border border-line ${className}`}>
         <div ref={mountRef} className="w-full h-full" />
         {embedError && (
-          <div className="absolute inset-x-3 bottom-3 rounded-xl bg-slate-900/92 text-slate-100 border border-slate-700 px-3.5 py-2.5 text-xs leading-relaxed">
+          <div className="absolute inset-x-3 bottom-3 rounded-xl bg-chrome/92 text-stone-100 border border-stone-700 px-3.5 py-2.5 text-xs leading-relaxed">
             {embedError}
           </div>
         )}

@@ -189,23 +189,23 @@ export function VocabularyStudio() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#172033] dark:text-slate-100">
+          <h1 className="text-2xl font-bold tracking-tight text-text">
             Vocabulary Studio
           </h1>
-          <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
+          <p className="mt-1 text-sm text-text-muted">
             Personal Japanese lexicon with Burmese meanings, JLPT levels, and flashcard review.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-surface border border-line">
             <button
               type="button"
               onClick={() => setViewMode('list')}
               className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                 viewMode === 'list'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'text-[#64748B] dark:text-slate-400'
+                  ? 'bg-accent text-on-accent'
+                  : 'text-text-muted'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
@@ -220,8 +220,8 @@ export function VocabularyStudio() {
               }}
               className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                 viewMode === 'flashcards'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'text-[#64748B] dark:text-slate-400'
+                  ? 'bg-accent text-on-accent'
+                  : 'text-text-muted'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -232,7 +232,7 @@ export function VocabularyStudio() {
           <button
             type="button"
             onClick={openAddForm}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span>Add Word</span>
@@ -241,20 +241,20 @@ export function VocabularyStudio() {
       </div>
 
       {/* Search & Filters */}
-      <section className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 space-y-3">
+      <section className="rounded-2xl bg-surface border border-line p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="md:col-span-5 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search Japanese, Hiragana, Romaji, or Burmese..."
-              className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="w-full h-11 pl-10 pr-4 rounded-xl bg-surface-2 border border-line text-sm focus:outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
 
-          <div className="md:col-span-4 flex items-center gap-1 overflow-x-auto p-1 rounded-xl bg-[#F5F8FF] dark:bg-slate-800/80">
+          <div className="md:col-span-4 flex items-center gap-1 overflow-x-auto p-1 rounded-xl bg-surface-2">
             {JLPT_FILTERS.map((lvl) => (
               <button
                 key={lvl}
@@ -262,8 +262,8 @@ export function VocabularyStudio() {
                 onClick={() => setJlptFilter(lvl)}
                 className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                   jlptFilter === lvl
-                    ? 'bg-white dark:bg-[#0F172A] text-[#2563EB] dark:text-[#38BDF8] shadow-sm'
-                    : 'text-[#64748B] dark:text-slate-400'
+                    ? 'bg-surface text-accent-strong dark:text-accent shadow-sm'
+                    : 'text-text-muted'
                 }`}
               >
                 {lvl === 'ALL' ? 'All Levels' : lvl}
@@ -276,7 +276,7 @@ export function VocabularyStudio() {
               aria-label="Filter by tag"
               value={tagFilter}
               onChange={(e) => setTagFilter(e.target.value)}
-              className="flex-1 h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
+              className="flex-1 h-11 px-3 rounded-xl bg-surface-2 border border-line text-xs font-medium"
             >
               {allTags.map((tag) => (
                 <option key={tag} value={tag}>
@@ -289,7 +289,7 @@ export function VocabularyStudio() {
               aria-label="Filter by learning status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'all' | 'learning' | 'learned')}
-              className="flex-1 h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
+              className="flex-1 h-11 px-3 rounded-xl bg-surface-2 border border-line text-xs font-medium"
             >
               <option value="all">All Status</option>
               <option value="learning">In Progress</option>
@@ -317,7 +317,7 @@ export function VocabularyStudio() {
             <button
               type="button"
               onClick={openAddForm}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] text-white text-sm font-semibold"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-accent text-on-accent text-sm font-semibold"
             >
               Add Word
             </button>
@@ -325,7 +325,7 @@ export function VocabularyStudio() {
         />
       ) : viewMode === 'flashcards' && activeFlashcard ? (
         <section className="max-w-2xl mx-auto space-y-5">
-          <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-slate-400">
+          <div className="flex items-center justify-between text-xs text-text-muted">
             <span className="font-mono-tabular">
               Card {Math.min(cardIndex + 1, filteredVocab.length)} of {filteredVocab.length}
             </span>
@@ -338,44 +338,44 @@ export function VocabularyStudio() {
           <button
             type="button"
             onClick={() => setIsFlipped((f) => !f)}
-            className="w-full min-h-[300px] rounded-3xl bg-white dark:bg-[#0F172A] border border-slate-200/90 dark:border-slate-800 shadow-sm p-8 flex flex-col items-center justify-center text-center space-y-4 transition-transform active:scale-[0.99]"
+            className="w-full min-h-[300px] rounded-3xl bg-surface border border-line shadow-sm p-8 flex flex-col items-center justify-center text-center space-y-4 transition-transform active:scale-[0.99]"
           >
             {!isFlipped ? (
               <>
-                <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <p className="text-xs font-medium text-text-muted">
                   Tap card to reveal Burmese meaning
                 </p>
-                <p className="font-jp text-3xl sm:text-4xl font-bold text-[#172033] dark:text-slate-100">
+                <p className="font-jp text-3xl sm:text-4xl font-bold text-text">
                   {activeFlashcard.word}
                 </p>
-                <p className="font-jp text-base text-[#2563EB] dark:text-[#38BDF8]">
+                <p className="font-jp text-base text-accent-strong dark:text-accent">
                   {activeFlashcard.hiragana}
                 </p>
                 {activeFlashcard.romaji && (
-                  <p className="text-sm text-[#64748B] dark:text-slate-400">
+                  <p className="text-sm text-text-muted">
                     {activeFlashcard.romaji}
                   </p>
                 )}
               </>
             ) : (
               <>
-                <p className="text-xs font-medium text-[#2563EB] dark:text-[#38BDF8]">
+                <p className="text-xs font-medium text-accent-strong dark:text-accent">
                   Meaning &amp; Example
                 </p>
-                <p className="font-mm text-xl sm:text-2xl font-bold text-[#172033] dark:text-slate-100 leading-relaxed">
+                <p className="font-mm text-xl sm:text-2xl font-bold text-text leading-relaxed">
                   {activeFlashcard.burmeseMeaning}
                 </p>
                 {activeFlashcard.englishMeaning && (
-                  <p className="text-sm text-[#64748B] dark:text-slate-300">
+                  <p className="text-sm text-text-muted">
                     {activeFlashcard.englishMeaning}
                   </p>
                 )}
                 {activeFlashcard.exampleSentence && (
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 w-full max-w-md space-y-1">
-                    <p className="font-jp text-sm font-medium text-[#172033] dark:text-slate-200">
+                  <div className="pt-3 border-t border-line w-full max-w-md space-y-1">
+                    <p className="font-jp text-sm font-medium text-text">
                       {activeFlashcard.exampleSentence}
                     </p>
-                    <p className="font-mm text-xs text-[#64748B] dark:text-slate-400">
+                    <p className="font-mm text-xs text-text-muted">
                       {activeFlashcard.exampleTranslation}
                     </p>
                   </div>
@@ -389,7 +389,7 @@ export function VocabularyStudio() {
               <button
                 type="button"
                 onClick={() => goCard(-1)}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 text-sm font-medium inline-flex items-center gap-1"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-surface border border-line text-sm font-medium inline-flex items-center gap-1"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Previous</span>
@@ -397,7 +397,7 @@ export function VocabularyStudio() {
               <button
                 type="button"
                 onClick={() => goCard(1)}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 text-sm font-medium inline-flex items-center gap-1"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-surface border border-line text-sm font-medium inline-flex items-center gap-1"
               >
                 <span>Next</span>
                 <ChevronRight className="w-4 h-4" />
@@ -410,7 +410,7 @@ export function VocabularyStudio() {
                   type="button"
                   onClick={() => speakJapaneseText(activeFlashcard.word, 0.95)}
                   aria-label="Pronounce word"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 text-[#2563EB] dark:text-[#38BDF8]"
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-surface border border-line text-accent-strong dark:text-accent"
                 >
                   <Volume2 className="w-4 h-4" />
                 </button>
@@ -422,7 +422,7 @@ export function VocabularyStudio() {
                   void markVocabReviewed(activeFlashcard.id);
                   goCard(1);
                 }}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-accent text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent text-sm font-semibold inline-flex items-center gap-1.5"
               >
                 <RotateCw className="w-4 h-4" />
                 <span>Mark Reviewed</span>
@@ -433,8 +433,8 @@ export function VocabularyStudio() {
                 onClick={() => void toggleVocabLearned(activeFlashcard.id)}
                 className={`min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold inline-flex items-center gap-1.5 ${
                   activeFlashcard.learned
-                    ? 'bg-[#16A34A] text-white'
-                    : 'bg-[#16A34A]/10 text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-400'
+                    ? 'bg-success text-white dark:text-base'
+                    : 'bg-success-soft text-success'
                 }`}
               >
                 <Check className="w-4 h-4" />
@@ -448,20 +448,20 @@ export function VocabularyStudio() {
           {filteredVocab.map((entry) => (
             <article
               key={entry.id}
-              className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 flex flex-col justify-between gap-4"
+              className="rounded-2xl bg-surface border border-line p-5 flex flex-col justify-between gap-4"
             >
               <div className="space-y-2.5">
                 {/* Unboxed metadata line per zero-pill discipline */}
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs text-[#64748B] dark:text-slate-400 truncate">
+                  <p className="text-xs text-text-muted truncate">
                     JLPT {entry.jlptLevel} · {entry.tags.join(' / ')} · Added {entry.dateAdded}
                     {entry.isSample ? ' · Sample' : ''}
                   </p>
                   <span
                     className={`text-xs font-semibold whitespace-nowrap ${
                       entry.learned
-                        ? 'text-[#16A34A] dark:text-emerald-400'
-                        : 'text-[#0EA5E9] dark:text-[#38BDF8]'
+                        ? 'text-success'
+                        : 'text-accent-strong dark:text-accent'
                     }`}
                   >
                     {entry.learned ? 'Learned' : 'Studying'}
@@ -470,35 +470,35 @@ export function VocabularyStudio() {
 
                 <div>
                   <div className="flex items-baseline gap-2.5 flex-wrap">
-                    <h3 className="font-jp text-xl font-bold text-[#172033] dark:text-slate-100">
+                    <h3 className="font-jp text-xl font-bold text-text">
                       {entry.word}
                     </h3>
-                    <span className="font-jp text-sm text-[#2563EB] dark:text-[#38BDF8]">
+                    <span className="font-jp text-sm text-accent-strong dark:text-accent">
                       {entry.hiragana}
                     </span>
                     {entry.romaji && (
-                      <span className="text-xs text-[#64748B] dark:text-slate-400">
+                      <span className="text-xs text-text-muted">
                         ({entry.romaji})
                       </span>
                     )}
                   </div>
-                  <p className="mt-1.5 font-mm text-sm font-medium text-[#172033] dark:text-slate-200 leading-relaxed">
+                  <p className="mt-1.5 font-mm text-sm font-medium text-text leading-relaxed">
                     {entry.burmeseMeaning}
                   </p>
                   {entry.englishMeaning && (
-                    <p className="mt-0.5 text-xs text-[#64748B] dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-text-muted">
                       {entry.englishMeaning}
                     </p>
                   )}
                 </div>
 
                 {entry.exampleSentence && (
-                  <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
-                    <p className="font-jp text-xs sm:text-sm text-[#172033] dark:text-slate-200">
+                  <div className="pt-2.5 border-t border-line space-y-1">
+                    <p className="font-jp text-xs sm:text-sm text-text">
                       {entry.exampleSentence}
                     </p>
                     {entry.exampleTranslation && (
-                      <p className="font-mm text-xs text-[#64748B] dark:text-slate-400">
+                      <p className="font-mm text-xs text-text-muted">
                         {entry.exampleTranslation}
                       </p>
                     )}
@@ -506,20 +506,20 @@ export function VocabularyStudio() {
                 )}
 
                 {entry.sourceMaterialTitle && (
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-500 truncate">
+                  <p className="text-[11px] text-text-muted truncate">
                     Source: {entry.sourceMaterialTitle}
                   </p>
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-line">
                 <button
                   type="button"
                   onClick={() => void toggleVocabLearned(entry.id)}
                   className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                     entry.learned
-                      ? 'bg-[#16A34A]/12 text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-400'
-                      : 'bg-slate-100 dark:bg-slate-800 text-[#172033] dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      ? 'bg-success-soft text-success'
+                      : 'bg-surface-2 text-text hover:bg-line'
                   }`}
                 >
                   <Check className="w-3.5 h-3.5" />
@@ -532,7 +532,7 @@ export function VocabularyStudio() {
                       type="button"
                       onClick={() => speakJapaneseText(entry.word, 0.95)}
                       aria-label={`Pronounce ${entry.word}`}
-                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-[#2563EB] dark:text-[#38BDF8] hover:bg-[#2563EB]/10"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-accent-strong dark:text-accent hover:bg-accent/10"
                     >
                       <Volume2 className="w-4 h-4" />
                     </button>
@@ -541,7 +541,7 @@ export function VocabularyStudio() {
                     type="button"
                     onClick={() => openEditForm(entry)}
                     aria-label={`Edit ${entry.word}`}
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-[#64748B] hover:text-[#172033] dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-text-muted hover:text-text hover:bg-surface-2"
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
@@ -549,7 +549,7 @@ export function VocabularyStudio() {
                     type="button"
                     onClick={() => setEntryToDelete(entry)}
                     aria-label={`Delete ${entry.word}`}
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl text-text-muted hover:text-danger hover:bg-danger-soft"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -563,22 +563,22 @@ export function VocabularyStudio() {
       {/* Add / Edit Vocabulary Modal */}
       {showForm && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#080E1E]/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-chrome/50 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
         >
           <form
             onSubmit={handleSubmitForm}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-surface border border-line p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+              <h3 className="text-base font-semibold text-text">
                 {form.id ? 'Edit Vocabulary Entry' : 'Add Vocabulary Entry'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-400"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-text-muted"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -586,7 +586,7 @@ export function VocabularyStudio() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   Japanese Word *
                 </span>
                 <input
@@ -595,12 +595,12 @@ export function VocabularyStudio() {
                   value={form.word}
                   onChange={(e) => setForm({ ...form, word: e.target.value })}
                   placeholder="図書館"
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-jp"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm font-jp"
                 />
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   Hiragana
                 </span>
                 <input
@@ -608,12 +608,12 @@ export function VocabularyStudio() {
                   value={form.hiragana}
                   onChange={(e) => setForm({ ...form, hiragana: e.target.value })}
                   placeholder="としょかん"
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-jp"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm font-jp"
                 />
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   Kanji
                 </span>
                 <input
@@ -621,12 +621,12 @@ export function VocabularyStudio() {
                   value={form.kanji}
                   onChange={(e) => setForm({ ...form, kanji: e.target.value })}
                   placeholder="図書館"
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-jp"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm font-jp"
                 />
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   Romaji
                 </span>
                 <input
@@ -634,13 +634,13 @@ export function VocabularyStudio() {
                   value={form.romaji}
                   onChange={(e) => setForm({ ...form, romaji: e.target.value })}
                   placeholder="toshokan"
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm"
                 />
               </label>
             </div>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+              <span className="text-xs font-medium text-text-muted">
                 Burmese Meaning *
               </span>
               <input
@@ -649,12 +649,12 @@ export function VocabularyStudio() {
                 value={form.burmeseMeaning}
                 onChange={(e) => setForm({ ...form, burmeseMeaning: e.target.value })}
                 placeholder="စာကြည့်တိုက်"
-                className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mm"
+                className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm font-mm"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+              <span className="text-xs font-medium text-text-muted">
                 English Meaning (Optional)
               </span>
               <input
@@ -662,19 +662,19 @@ export function VocabularyStudio() {
                 value={form.englishMeaning}
                 onChange={(e) => setForm({ ...form, englishMeaning: e.target.value })}
                 placeholder="library"
-                className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm"
               />
             </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   JLPT Level
                 </span>
                 <select
                   value={form.jlptLevel}
                   onChange={(e) => setForm({ ...form, jlptLevel: e.target.value as JLPTLevel })}
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm"
                 >
                   {(['N5', 'N4', 'N3', 'N2', 'N1'] as JLPTLevel[]).map((lvl) => (
                     <option key={lvl} value={lvl}>
@@ -685,7 +685,7 @@ export function VocabularyStudio() {
               </label>
 
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   Tags (comma separated)
                 </span>
                 <input
@@ -693,13 +693,13 @@ export function VocabularyStudio() {
                   value={form.tagsText}
                   onChange={(e) => setForm({ ...form, tagsText: e.target.value })}
                   placeholder="Daily, Travel"
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm"
                 />
               </label>
             </div>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+              <span className="text-xs font-medium text-text-muted">
                 Example Sentence (Japanese)
               </span>
               <input
@@ -707,12 +707,12 @@ export function VocabularyStudio() {
                 value={form.exampleSentence}
                 onChange={(e) => setForm({ ...form, exampleSentence: e.target.value })}
                 placeholder="毎日図書館で日本語を勉強します。"
-                className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-jp"
+                className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm font-jp"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+              <span className="text-xs font-medium text-text-muted">
                 Example Translation (Burmese)
               </span>
               <input
@@ -720,18 +720,18 @@ export function VocabularyStudio() {
                 value={form.exampleTranslation}
                 onChange={(e) => setForm({ ...form, exampleTranslation: e.target.value })}
                 placeholder="နေ့တိုင်း စာကြည့်တိုက်မှာ ဂျပန်စာ လေ့လာပါတယ်။"
-                className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mm"
+                className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm font-mm"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+              <span className="text-xs font-medium text-text-muted">
                 Source Material (Optional)
               </span>
               <select
                 value={form.sourceMaterialTitle}
                 onChange={(e) => setForm({ ...form, sourceMaterialTitle: e.target.value })}
-                className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+                className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm"
               >
                 <option value="">Manual Entry</option>
                 {materials.map((m) => (
@@ -746,13 +746,13 @@ export function VocabularyStudio() {
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800"
+                className="min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium bg-surface-2"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold bg-[#2563EB] text-white"
+                className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold bg-accent text-on-accent"
               >
                 {form.id ? 'Update Word' : 'Save Word'}
               </button>

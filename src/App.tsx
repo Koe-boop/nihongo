@@ -72,12 +72,12 @@ function WorkspaceRouter() {
 
   if (!isReady) {
     return (
-      <div className="min-h-screen bg-[#F5F8FF] dark:bg-[#080E1E] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-base flex items-center justify-center p-6">
         <div className="text-center space-y-3">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] flex items-center justify-center text-white font-jp font-bold text-xl shadow-md">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-accent to-accent-strong flex items-center justify-center text-white font-jp font-bold text-xl shadow-md">
             日
           </div>
-          <p className="text-sm font-medium text-[#64748B] dark:text-slate-400">
+          <p className="text-sm font-medium text-text-muted">
             Loading Nihongo Studio...
           </p>
         </div>
@@ -87,13 +87,13 @@ function WorkspaceRouter() {
 
   if (loadError) {
     return (
-      <div className="min-h-screen bg-[#F5F8FF] dark:bg-[#080E1E] flex items-center justify-center p-6">
-        <div className="max-w-md rounded-2xl bg-white dark:bg-[#0F172A] border border-red-200 dark:border-red-900 p-6 space-y-3 text-center">
-          <AlertCircle className="w-8 h-8 text-red-600 mx-auto" />
-          <h1 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+      <div className="min-h-screen bg-base flex items-center justify-center p-6">
+        <div className="max-w-md rounded-2xl bg-surface border border-line p-6 space-y-3 text-center">
+          <AlertCircle className="w-8 h-8 text-danger mx-auto" />
+          <h1 className="text-base font-semibold text-text">
             Local Storage Error
           </h1>
-          <p className="text-sm text-[#64748B] dark:text-slate-400">{loadError}</p>
+          <p className="text-sm text-text-muted">{loadError}</p>
         </div>
       </div>
     );
@@ -106,18 +106,18 @@ function WorkspaceRouter() {
       <AppShell>
         <div className="max-w-3xl mx-auto space-y-4 p-4">
           {assignedElsewhere ? (
-            <section className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-slate-900 space-y-3">
+            <section className="rounded-2xl border border-warning/40 bg-warning-soft p-6 text-text space-y-3">
               <h1 className="font-semibold">This local workspace belongs to another account</h1>
               <p className="text-sm">Its learning data is preserved and is unavailable to this account. Sign out to return to the guest workspace. Account switching on this browser is blocked until separate account-scoped local databases are implemented.</p>
-              <button className="rounded-lg bg-slate-900 px-4 py-2 text-white" onClick={() => void logout()}>Sign out</button>
+              <button className="rounded-lg bg-accent px-4 py-2 text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent transition-colors" onClick={() => void logout()}>Sign out</button>
             </section>
           ) : !isAuthenticated && workspaceBinding ? (
-            <section className="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-sm text-slate-800 space-y-3">
+            <section className="rounded-2xl border border-accent/40 bg-accent/10 p-5 text-sm text-text space-y-3">
               <p>This local workspace is assigned to an account. Sign in to access it. Signing out keeps its data preserved and inaccessible to guest mode.</p>
               <AuthView />
             </section>
           ) : (
-            <section className="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-sm text-slate-800">
+            <section className="rounded-2xl border border-accent/40 bg-accent/10 p-5 text-sm text-text">
               Your existing local learning workspace is in guest/legacy mode. It will remain unchanged and unavailable to cloud sync until you explicitly create a verified backup, complete the import assessment, and finish integrity verification.
             </section>
           )}

@@ -20,25 +20,25 @@ export function ToastContainer() {
               : Info;
         const iconColor =
           toast.type === 'success'
-            ? 'text-[#16A34A] dark:text-emerald-400'
+            ? 'text-success'
             : toast.type === 'error'
-              ? 'text-red-600 dark:text-red-400'
+              ? 'text-danger'
               : toast.type === 'warning'
-                ? 'text-amber-600 dark:text-amber-400'
-                : 'text-[#2563EB] dark:text-[#38BDF8]';
+                ? 'text-warning'
+                : 'text-accent-strong dark:text-accent';
 
         return (
           <div
             key={toast.id}
-            className="pointer-events-auto flex items-start gap-3 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/90 dark:border-slate-800 shadow-lg shadow-blue-950/5 px-4 py-3"
+            className="pointer-events-auto flex items-start gap-3 rounded-2xl bg-surface border border-line shadow-lg px-4 py-3"
           >
             <Icon className={`w-5 h-5 mt-0.5 shrink-0 ${iconColor}`} />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+              <p className="text-sm font-semibold text-text">
                 {toast.title}
               </p>
               {toast.description && (
-                <p className="mt-0.5 text-xs text-[#64748B] dark:text-slate-400 leading-relaxed">
+                <p className="mt-0.5 text-xs text-text-muted leading-relaxed">
                   {toast.description}
                 </p>
               )}
@@ -47,7 +47,7 @@ export function ToastContainer() {
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+              className="p-1 rounded-lg text-text-muted hover:text-text transition-colors"
             >
               <X className="w-4 h-4" />
             </button>

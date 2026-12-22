@@ -1,5 +1,6 @@
 import { ChunkProgressStats, ChunkStatusSummary, TranscriptProcessingStage } from '../types';
 import { getApiUrl } from '../utils/apiConfig';
+import type { ListeningSubtitleWorkflowDiagnostic } from './listeningSubtitleWorkflow';
 
 export interface TranscribedSentencePayload {
   id?: string;
@@ -517,22 +518,108 @@ export async function transcribeMediaFile(
   return finalSentences;
 }
 
-export async function fetchYouTubeMetadata(url: string): Promise<{
+interface YouTubeMetadataResult {
   videoId: string;
   canonicalUrl: string;
   title: string | null;
-} | null> {
-  try {
-    const resp = await fetch(getApiUrl(`/api/youtube/metadata?url=${encodeURIComponent(url)}`));
-    if (!resp.ok) return null;
-    return (await resp.json()) as {
-      videoId: string;
-      canonicalUrl: string;
-      title: string | null;
-    };
-  } catch {
-    return null;
+}
+
+function isMetadataRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function metadataErrorMessage(status: number, code?: string): string {
+  switch (code) {
+    case 'INVALID_YOUTUBE_URL':
+      return 'Invalid YouTube URL.';
+    case 'YOUTUBE_METADATA_NOT_FOUND':
+      return 'YouTube video metadata was not found.';
+    case 'YOUTUBE_METADATA_RATE_LIMITED':
+      return 'YouTube metadata rate limit reached. Please try again later.';
+    case 'YOUTUBE_METADATA_FORBIDDEN':
+      return 'YouTube metadata access was denied.';
+    case 'YOUTUBE_METADATA_TIMEOUT':
+      return 'YouTube metadata request timed out.';
+    case 'YOUTUBE_METADATA_UNAVAILABLE':
+      return 'YouTube metadata provider is temporarily unavailable.';
+    case 'YOUTUBE_METADATA_INVALID_RESPONSE':
+      return 'YouTube metadata returned an invalid response.';
+    case 'YOUTUBE_METADATA_NETWORK_ERROR':
+      return 'Could not reach YouTube metadata provider.';
+    case 'YOUTUBE_METADATA_PROVIDER_ERROR':
+      return 'YouTube metadata provider returned an error.';
   }
+  if (status === 400) return 'Invalid YouTube URL.';
+  if (status === 404) return 'YouTube video metadata was not found.';
+  if (status === 408) return 'YouTube metadata request timed out.';
+  if (status === 429) return 'YouTube metadata rate limit reached. Please try again later.';
+  if (status >= 500) return 'YouTube metadata service is temporarily unavailable.';
+  return 'YouTube metadata request failed.';
+}
+
+export async function fetchYouTubeMetadata(
+  url: string,
+  onDiagnostic?: (event: ListeningSubtitleWorkflowDiagnostic) => void,
+): Promise<YouTubeMetadataResult> {
+  const startedAt = Date.now();
+  const emitTimeoutDiagnostic = () => {
+    try {
+      onDiagnostic?.({
+        stage: 'metadata',
+        code: 'YOUTUBE_METADATA_TIMEOUT',
+        elapsedMs: Math.max(0, Date.now() - startedAt),
+      });
+    } catch {
+      // Diagnostics must never change metadata behavior.
+    }
+  };
+  let resp: Response;
+  try {
+    resp = await fetch(getApiUrl(`/api/youtube/metadata?url=${encodeURIComponent(url)}`));
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      emitTimeoutDiagnostic();
+      throw new Error('YouTube metadata request timed out.');
+    }
+    throw new Error('Could not reach YouTube metadata service. Please try again.');
+  }
+
+  if (!resp.ok) {
+    let payload: unknown = null;
+    try {
+      payload = await resp.json();
+    } catch {
+      // Status-based fallback below is sufficient when the body is not JSON.
+    }
+    const code = isMetadataRecord(payload) && typeof payload.code === 'string'
+      ? payload.code
+      : undefined;
+    if (code === 'YOUTUBE_METADATA_TIMEOUT' || (!code && resp.status === 408)) {
+      emitTimeoutDiagnostic();
+    }
+    throw new Error(metadataErrorMessage(resp.status, code));
+  }
+
+  let data: unknown;
+  try {
+    data = await resp.json();
+  } catch {
+    throw new Error('YouTube metadata returned an invalid response.');
+  }
+  if (!isMetadataRecord(data)) {
+    throw new Error('YouTube metadata returned an invalid response.');
+  }
+  const videoId = data.videoId;
+  const canonicalUrl = data.canonicalUrl;
+  const title = data.title;
+  if (
+    typeof videoId !== 'string' || !videoId.trim() ||
+    typeof canonicalUrl !== 'string' || !canonicalUrl.trim() ||
+    (title !== null && typeof title !== 'string')
+  ) {
+    throw new Error('YouTube metadata returned an invalid response.');
+  }
+  return { videoId, canonicalUrl, title };
 }
 
 export async function enrichSubtitleSentences(

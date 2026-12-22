@@ -756,15 +756,15 @@ export function SubtitleStudio() {
             <button
               type="button"
               onClick={handleLoadSampleLesson}
-              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 text-xs font-medium text-[#172033] dark:text-slate-200 hover:border-[#2563EB]/50 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface border border-line text-xs font-medium text-text hover:border-accent/50 transition-colors whitespace-nowrap shrink-0"
             >
-              <Captions className="w-4 h-4 text-[#2563EB] dark:text-[#38BDF8]" />
+              <Captions className="w-4 h-4 text-accent-strong dark:text-accent" />
               <span>Load Sample</span>
             </button>
             <button
               type="button"
               onClick={handleNewProject}
-              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 text-xs font-medium text-[#172033] dark:text-slate-200 hover:border-[#2563EB]/50 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface border border-line text-xs font-medium text-text hover:border-accent/50 transition-colors whitespace-nowrap shrink-0"
             >
               <FilePlus2 className="w-4 h-4" />
               <span>New</span>
@@ -772,7 +772,7 @@ export function SubtitleStudio() {
             <button
               type="button"
               onClick={handleSaveCurrentProject}
-              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent text-xs font-semibold shadow-sm transition-colors whitespace-nowrap shrink-0"
             >
               <Save className="w-4 h-4" />
               <span>Save Project</span>
@@ -782,7 +782,7 @@ export function SubtitleStudio() {
       />
 
       {/* Project Title & Saved Projects Strip */}
-      <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-2xl bg-surface border border-line p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-3">
           <label className="sr-only" htmlFor="subtitle-project-title">
             Project title
@@ -793,9 +793,9 @@ export function SubtitleStudio() {
             value={projectTitle}
             onChange={(e) => setProjectTitle(e.target.value)}
             placeholder="Project title..."
-            className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-semibold text-[#172033] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+            className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-surface-2 border border-line text-sm font-semibold text-text focus:outline-none focus:ring-2 focus:ring-accent"
           />
-          <p className="text-xs text-[#64748B] dark:text-slate-400 tabular-nums whitespace-nowrap">
+          <p className="text-xs text-text-muted tabular-nums whitespace-nowrap">
             {segments.length} segments · {unmatchedBurmese.length} unmatched · Offline IPAdic
           </p>
         </div>
@@ -809,7 +809,7 @@ export function SubtitleStudio() {
                 const found = subtitleProjects.find((p) => p.id === e.target.value);
                 if (found) handleLoadProject(found);
               }}
-              className="min-h-[44px] max-w-[240px] px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-medium text-[#172033] dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="min-h-[44px] max-w-[240px] px-3 rounded-xl bg-surface-2 border border-line text-xs font-medium text-text focus:outline-none focus:ring-2 focus:ring-accent"
             >
               <option value="" disabled>
                 Open saved project ({subtitleProjects.length})
@@ -826,7 +826,7 @@ export function SubtitleStudio() {
                 type="button"
                 aria-label="Delete current saved project"
                 onClick={() => void deleteSubtitleProject(projectId)}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 hover:text-red-600 dark:text-slate-400 dark:hover:text-red-400 transition-colors"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-line text-text-muted hover:text-danger transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -838,7 +838,7 @@ export function SubtitleStudio() {
       {/* 6-Step Workflow Stepper */}
       <nav
         aria-label="Subtitle Studio workflow steps"
-        className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 overflow-x-auto"
+        className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-surface border border-line overflow-x-auto"
       >
         {WORKFLOW_STEPS.map((step) => {
           const isActive = activeStep === step.id;
@@ -849,8 +849,8 @@ export function SubtitleStudio() {
               onClick={() => setActiveStep(step.id)}
               className={`min-h-[44px] flex-1 min-w-[104px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0 ${
                 isActive
-                  ? 'bg-[#2563EB] text-white shadow-sm shadow-blue-600/20'
-                  : 'text-[#64748B] dark:text-slate-400 hover:bg-[#F5F8FF] dark:hover:bg-slate-800/70 hover:text-[#172033] dark:hover:text-slate-100'
+                  ? 'bg-accent text-on-accent shadow-sm'
+                  : 'text-text-muted hover:bg-surface-2 hover:text-text'
               }`}
             >
               <span className="font-mono-tabular opacity-75">{step.num}.</span>
@@ -867,24 +867,24 @@ export function SubtitleStudio() {
             <button
               type="button"
               onClick={() => runSmartMerge(true)}
-              className="min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold shadow-sm"
+              className="min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent text-sm font-semibold shadow-sm"
             >
               <Check className="w-4 h-4" />
               <span>Confirm</span>
             </button>
           </div>
           {/* Combined Quick Upload Bar */}
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="rounded-2xl bg-surface border border-line p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <h2 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+              <h2 className="text-base font-semibold text-text">
                 Import .SRT or .VTT Subtitle Files
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-slate-400">
+              <p className="text-xs text-text-muted">
                 Upload Japanese only, Burmese only, or select both files together. UTF-8 BOM &amp; Burmese Unicode are preserved automatically.
               </p>
             </div>
 
-            <label className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0">
+            <label className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0">
               <Upload className="w-4 h-4" />
               <span>Import Both Files</span>
               <input
@@ -902,18 +902,18 @@ export function SubtitleStudio() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Japanese Track */}
-            <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 space-y-4">
+            <div className="rounded-2xl bg-surface border border-line p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+                  <h3 className="text-sm font-semibold text-text">
                     Layer 1 · Japanese Subtitles
                   </h3>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+                  <p className="text-xs text-text-muted mt-0.5">
                     {jpFileName || 'No file selected'} · {parsedJp.cues.length} cues
                     {jpEncoding ? ` · ${jpEncoding.encoding}` : ''}
                   </p>
                 </div>
-                <label className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#172033] dark:text-slate-100 cursor-pointer hover:border-[#2563EB]/50 whitespace-nowrap shrink-0">
+                <label className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-2 border border-line text-xs font-semibold text-text cursor-pointer hover:border-accent/50 whitespace-nowrap shrink-0">
                   <Upload className="w-3.5 h-3.5" />
                   <span>Upload JP</span>
                   <input
@@ -933,26 +933,26 @@ export function SubtitleStudio() {
                 onChange={(e) => setJpRawText(e.target.value)}
                 rows={7}
                 placeholder={'1\n00:00:01,000 --> 00:00:04,000\n今日は学校へ行きます。'}
-                className="w-full rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 text-xs font-mono-tabular font-jp text-[#172033] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full rounded-xl bg-surface-2 border border-line p-3.5 text-xs font-mono-tabular font-jp text-text focus:outline-none focus:ring-2 focus:ring-accent"
               />
 
               {/* Cue Preview */}
               <div className="space-y-2">
-                <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <p className="text-xs font-medium text-text-muted">
                   Parsed Preview ({parsedJp.format.toUpperCase()} · {parsedJp.cues.length} cues)
                 </p>
-                <div className="max-h-52 overflow-y-auto rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 divide-y divide-slate-200/60 dark:divide-slate-800">
+                <div className="max-h-52 overflow-y-auto rounded-xl bg-surface-2 border border-line divide-y divide-line">
                   {parsedJp.cues.length === 0 ? (
-                    <p className="p-4 text-xs text-[#64748B] dark:text-slate-400">
+                    <p className="p-4 text-xs text-text-muted">
                       Upload or paste a Japanese .SRT / .VTT file to preview cues here.
                     </p>
                   ) : (
                     parsedJp.cues.slice(0, 40).map((cue) => (
                       <div key={cue.id} className="px-3.5 py-2.5 space-y-1">
-                        <p className="text-[11px] font-mono-tabular text-[#64748B] dark:text-slate-400">
+                        <p className="text-[11px] font-mono-tabular text-text-muted">
                           {formatVttTimestamp(cue.startTime)} → {formatVttTimestamp(cue.endTime)}
                         </p>
-                        <p className="text-sm font-jp text-[#172033] dark:text-slate-100">
+                        <p className="text-sm font-jp text-text">
                           {cue.text}
                         </p>
                       </div>
@@ -963,18 +963,18 @@ export function SubtitleStudio() {
             </div>
 
             {/* Burmese Track */}
-            <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 space-y-4">
+            <div className="rounded-2xl bg-surface border border-line p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+                  <h3 className="text-sm font-semibold text-text">
                     Layer 3 · Burmese Subtitles (Optional)
                   </h3>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+                  <p className="text-xs text-text-muted mt-0.5">
                     {mmFileName || 'No file selected'} · {parsedMm.cues.length} cues
                     {mmEncoding ? ` · ${mmEncoding.encoding}` : ''}
                   </p>
                 </div>
-                <label className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#172033] dark:text-slate-100 cursor-pointer hover:border-[#2563EB]/50 whitespace-nowrap shrink-0">
+                <label className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-2 border border-line text-xs font-semibold text-text cursor-pointer hover:border-accent/50 whitespace-nowrap shrink-0">
                   <Upload className="w-3.5 h-3.5" />
                   <span>Upload Burmese</span>
                   <input
@@ -994,26 +994,26 @@ export function SubtitleStudio() {
                 onChange={(e) => setMmRawText(e.target.value)}
                 rows={7}
                 placeholder={'1\n00:00:01,000 --> 00:00:04,000\nဒီနေ့ ကျောင်းကို သွားမယ်။'}
-                className="w-full rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3.5 text-xs font-mono-tabular font-mm text-[#172033] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full rounded-xl bg-surface-2 border border-line p-3.5 text-xs font-mono-tabular font-mm text-text-muted focus:outline-none focus:ring-2 focus:ring-accent"
               />
 
               {/* Cue Preview */}
               <div className="space-y-2">
-                <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <p className="text-xs font-medium text-text-muted">
                   Parsed Preview ({parsedMm.format.toUpperCase()} · {parsedMm.cues.length} cues)
                 </p>
-                <div className="max-h-52 overflow-y-auto rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 divide-y divide-slate-200/60 dark:divide-slate-800">
+                <div className="max-h-52 overflow-y-auto rounded-xl bg-surface-2 border border-line divide-y divide-line">
                   {parsedMm.cues.length === 0 ? (
-                    <p className="p-4 text-xs text-[#64748B] dark:text-slate-400">
+                    <p className="p-4 text-xs text-text-muted">
                       Upload a Burmese translated .SRT / .VTT file, or continue with Japanese only.
                     </p>
                   ) : (
                     parsedMm.cues.slice(0, 40).map((cue) => (
                       <div key={cue.id} className="px-3.5 py-2.5 space-y-1">
-                        <p className="text-[11px] font-mono-tabular text-[#64748B] dark:text-slate-400">
+                        <p className="text-[11px] font-mono-tabular text-text-muted">
                           {formatVttTimestamp(cue.startTime)} → {formatVttTimestamp(cue.endTime)}
                         </p>
-                        <p className="text-sm font-mm text-[#172033] dark:text-slate-100 leading-relaxed">
+                        <p className="text-sm font-mm text-text-muted leading-relaxed">
                           {cue.text}
                         </p>
                       </div>
@@ -1030,13 +1030,13 @@ export function SubtitleStudio() {
       {/* STEP 2: SMART SUBTITLE MERGER */}
       {activeStep === 'merge' && (
         <section className="space-y-6">
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 space-y-4">
+          <div className="rounded-2xl bg-surface border border-line p-5 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+                <h2 className="text-base font-semibold text-text">
                   Smart Subtitle Merger &amp; Manual Alignment
                 </h2>
-                <p className="text-xs text-[#64748B] dark:text-slate-400">
+                <p className="text-xs text-text-muted">
                   Combines Japanese and Burmese cues using timestamp overlap, handles multi-cue spans, and surfaces unmatched lines for manual alignment.
                 </p>
               </div>
@@ -1045,7 +1045,7 @@ export function SubtitleStudio() {
                 <button
                   type="button"
                   onClick={() => runSmartMerge(false)}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-[#172033] dark:text-slate-100 transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-2 hover:bg-line text-xs font-semibold text-text transition-colors whitespace-nowrap"
                 >
                   <Merge className="w-4 h-4" />
                   <span>Re-run Auto Merge</span>
@@ -1053,7 +1053,7 @@ export function SubtitleStudio() {
                 <button
                   type="button"
                   onClick={() => setActiveStep('hiragana')}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent text-xs font-semibold transition-colors whitespace-nowrap"
                 >
                   <Languages className="w-4 h-4" />
                   <span>Next: Generate Hiragana</span>
@@ -1061,11 +1061,11 @@ export function SubtitleStudio() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-line">
               <label className="space-y-1.5">
-                <span className="flex items-center justify-between text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="flex items-center justify-between text-xs font-medium text-text-muted">
                   <span>Timestamp Match Tolerance</span>
-                  <span className="font-mono-tabular text-[#172033] dark:text-slate-200">
+                  <span className="font-mono-tabular text-text">
                     {toleranceSeconds.toFixed(2)}s
                   </span>
                 </span>
@@ -1076,14 +1076,14 @@ export function SubtitleStudio() {
                   step={0.05}
                   value={toleranceSeconds}
                   onChange={(e) => setToleranceSeconds(Number(e.target.value))}
-                  className="w-full accent-[#2563EB]"
+                  className="w-full accent-accent"
                 />
               </label>
 
               <label className="space-y-1.5">
-                <span className="flex items-center justify-between text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="flex items-center justify-between text-xs font-medium text-text-muted">
                   <span>Burmese Track Shift</span>
-                  <span className="font-mono-tabular text-[#172033] dark:text-slate-200">
+                  <span className="font-mono-tabular text-text">
                     {burmeseOffsetSeconds >= 0 ? '+' : ''}
                     {burmeseOffsetSeconds.toFixed(1)}s
                   </span>
@@ -1095,7 +1095,7 @@ export function SubtitleStudio() {
                   step={0.1}
                   value={burmeseOffsetSeconds}
                   onChange={(e) => setBurmeseOffsetSeconds(Number(e.target.value))}
-                  className="w-full accent-[#2563EB]"
+                  className="w-full accent-accent"
                 />
               </label>
             </div>
@@ -1103,15 +1103,15 @@ export function SubtitleStudio() {
 
           {/* Unmatched Burmese Queue (Never Silently Discarded) */}
           {unmatchedBurmese.length > 0 && (
-            <div className="rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/60 p-5 space-y-4">
+            <div className="rounded-2xl bg-warning-soft border-warning/40 p-5 space-y-4">
               <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-5 h-5 text-warning shrink-0 mt-0.5" />
                 <div>
-                  <h3 className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+                  <h3 className="text-sm font-semibold text-text">
                     {unmatchedBurmese.length} Unmatched Burmese Cue
                     {unmatchedBurmese.length > 1 ? 's' : ''} Preserved
                   </h3>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+                  <p className="text-xs text-text-muted mt-0.5">
                     These Burmese subtitle lines had no overlapping Japanese timestamp. Attach them to an existing segment or insert them into the timeline.
                   </p>
                 </div>
@@ -1121,13 +1121,13 @@ export function SubtitleStudio() {
                 {unmatchedBurmese.map((cue) => (
                   <div
                     key={cue.id}
-                    className="rounded-xl bg-white dark:bg-[#0F172A] border border-amber-200/80 dark:border-slate-800 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    className="rounded-xl bg-surface border border-warning/40 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                   >
                     <div className="space-y-1 min-w-0">
-                      <p className="text-xs font-mono-tabular text-[#64748B] dark:text-slate-400">
+                      <p className="text-xs font-mono-tabular text-text-muted">
                         {formatVttTimestamp(cue.startTime)} → {formatVttTimestamp(cue.endTime)}
                       </p>
-                      <p className="text-sm font-mm text-[#172033] dark:text-slate-100 leading-relaxed">
+                      <p className="text-sm font-mm text-text-muted leading-relaxed">
                         {cue.text}
                       </p>
                     </div>
@@ -1144,7 +1144,7 @@ export function SubtitleStudio() {
                                 [cue.id]: e.target.value,
                               }))
                             }
-                            className="min-h-[44px] max-w-[220px] px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-[#172033] dark:text-slate-200"
+                            className="min-h-[44px] max-w-[220px] px-3 rounded-xl bg-surface-2 border border-line text-xs text-text"
                           >
                             {segments.map((seg, i) => (
                               <option key={seg.id} value={seg.id}>
@@ -1156,7 +1156,7 @@ export function SubtitleStudio() {
                           <button
                             type="button"
                             onClick={() => handleManualAssignCue(cue.id, 'append')}
-                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold whitespace-nowrap"
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent text-xs font-semibold whitespace-nowrap"
                           >
                             Attach
                           </button>
@@ -1165,7 +1165,7 @@ export function SubtitleStudio() {
                       <button
                         type="button"
                         onClick={() => handleInsertCueAsSegment(cue.id)}
-                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-[#172033] dark:text-slate-100 whitespace-nowrap"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-surface-2 hover:bg-line text-xs font-semibold text-text whitespace-nowrap"
                       >
                         Insert New Row
                       </button>
@@ -1177,16 +1177,16 @@ export function SubtitleStudio() {
           )}
 
           {/* Merged Rows Overview */}
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+          <div className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden">
             {segments.length === 0 ? (
               <div className="p-8 text-center space-y-3">
-                <p className="text-sm text-[#64748B] dark:text-slate-400">
+                <p className="text-sm text-text-muted">
                   No merged subtitle segments yet. Import files in Step 01 or click Load Sample.
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveStep('import')}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-accent text-on-accent text-xs font-semibold"
                 >
                   Go to Import
                 </button>
@@ -1195,27 +1195,27 @@ export function SubtitleStudio() {
               segments.map((seg, idx) => (
                 <div key={seg.id} className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
                   <div className="lg:col-span-3 space-y-1">
-                    <p className="text-xs font-mono-tabular text-[#64748B] dark:text-slate-400">
+                    <p className="text-xs font-mono-tabular text-text-muted">
                       #{idx + 1} · {formatVttTimestamp(seg.startTime)} → {formatVttTimestamp(seg.endTime)}
                     </p>
                     <p
                       className={`text-xs font-medium ${
                         seg.alignmentStatus === 'matched' || seg.alignmentStatus === 'manual'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-amber-600 dark:text-amber-400'
+                          ? 'text-success'
+                          : 'text-warning'
                       }`}
                     >
                       {ALIGNMENT_LABEL[seg.alignmentStatus]}
                     </p>
                   </div>
                   <div className="lg:col-span-4 space-y-1">
-                    <p className="text-xs text-[#64748B] dark:text-slate-400">Japanese (Preserved)</p>
-                    <p className="text-sm font-jp text-[#172033] dark:text-slate-100">
+                    <p className="text-xs text-text-muted">Japanese (Preserved)</p>
+                    <p className="text-sm font-jp text-text">
                       {seg.japanese || '—'}
                     </p>
                   </div>
                   <div className="lg:col-span-5 space-y-1">
-                    <label className="block text-xs text-[#64748B] dark:text-slate-400">
+                    <label className="block text-xs text-text-muted">
                       Burmese Translation (Editable)
                     </label>
                     <input
@@ -1232,7 +1232,7 @@ export function SubtitleStudio() {
                         );
                       }}
                       placeholder="Enter or adjust Burmese translation..."
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-mm text-[#172033] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-surface-2 border border-line text-sm font-mm text-text-muted focus:outline-none focus:ring-2 focus:ring-accent"
                     />
                   </div>
                 </div>
@@ -1245,13 +1245,13 @@ export function SubtitleStudio() {
       {/* STEP 3: OFFLINE KUROMOJI HIRAGANA GENERATION */}
       {activeStep === 'hiragana' && (
         <section className="space-y-6">
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 space-y-4">
+          <div className="rounded-2xl bg-surface border border-line p-5 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+                <h2 className="text-base font-semibold text-text">
                   Word-Level Japanese Hiragana Conversion
                 </h2>
-                <p className="text-xs text-[#64748B] dark:text-slate-400">
+                <p className="text-xs text-text-muted">
                   Runs 100% offline using Kuromoji morphological analysis and the local IPAdic dictionary (no external AI APIs).
                 </p>
               </div>
@@ -1261,7 +1261,7 @@ export function SubtitleStudio() {
                   type="button"
                   disabled={isGeneratingHiragana || segments.length === 0}
                   onClick={() => void handleGenerateHiraganaAll(false)}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong disabled:opacity-50 text-on-accent hover:text-white dark:hover:text-on-accent text-xs font-semibold transition-colors whitespace-nowrap"
                 >
                   <Languages className="w-4 h-4" />
                   <span>
@@ -1271,64 +1271,64 @@ export function SubtitleStudio() {
                 <button
                   type="button"
                   onClick={() => setActiveStep('edit')}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-[#172033] dark:text-slate-100 transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-2 hover:bg-line text-xs font-semibold text-text transition-colors whitespace-nowrap"
                 >
                   <span>Next: Edit &amp; Review</span>
                 </button>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-6 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <label className="inline-flex items-center gap-2.5 text-xs font-medium text-[#172033] dark:text-slate-200 cursor-pointer">
+            <div className="flex flex-wrap items-center gap-6 pt-3 border-t border-line">
+              <label className="inline-flex items-center gap-2.5 text-xs font-medium text-text cursor-pointer">
                 <input
                   type="checkbox"
                   checked={preserveKatakana}
                   onChange={(e) => setPreserveKatakana(e.target.checked)}
-                  className="w-4 h-4 rounded accent-[#2563EB]"
+                  className="w-4 h-4 rounded accent-accent"
                 />
                 <span>Preserve Katakana words (e.g. コーヒー stays コーヒー)</span>
               </label>
 
-              <label className="inline-flex items-center gap-2.5 text-xs font-medium text-[#172033] dark:text-slate-200 cursor-pointer">
+              <label className="inline-flex items-center gap-2.5 text-xs font-medium text-text cursor-pointer">
                 <input
                   type="checkbox"
                   checked={phoneticParticles}
                   onChange={(e) => setPhoneticParticles(e.target.checked)}
-                  className="w-4 h-4 rounded accent-[#2563EB]"
+                  className="w-4 h-4 rounded accent-accent"
                 />
                 <span>Phonetic particle readings (は → わ / へ → え)</span>
               </label>
             </div>
 
             {hiraganaError && (
-              <div className="rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 p-3.5 flex items-start gap-2.5 text-xs text-red-700 dark:text-red-300">
+              <div className="rounded-xl bg-danger-soft border-danger/40 p-3.5 flex items-start gap-2.5 text-xs text-danger">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{hiraganaError}</span>
               </div>
             )}
 
             {/* Quick Local Sentence Analyzer */}
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+            <div className="pt-3 border-t border-line space-y-3">
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={quickAnalyzeInput}
                   onChange={(e) => setQuickAnalyzeInput(e.target.value)}
                   placeholder="Test any Japanese sentence (e.g. 今日は学校へ行きます。)"
-                  className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-jp text-[#172033] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-surface-2 border border-line text-sm font-jp text-text focus:outline-none focus:ring-2 focus:ring-accent"
                 />
                 <button
                   type="button"
                   disabled={isGeneratingHiragana || !quickAnalyzeInput.trim()}
                   onClick={() => void handleQuickAnalyzeSentence()}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-[#172033] dark:text-slate-100 whitespace-nowrap"
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-surface-2 hover:bg-line disabled:opacity-50 text-xs font-semibold text-text whitespace-nowrap"
                 >
                   Analyze Sentence
                 </button>
               </div>
               {quickAnalyzeOutput && (
-                <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-2">
-                  <p className="text-sm font-jp font-medium text-[#2563EB] dark:text-[#7DD3FC]">
+                <div className="rounded-xl bg-surface-2 border border-line p-3.5 space-y-2">
+                  <p className="text-sm font-jp font-medium text-accent-strong dark:text-accent">
                     {quickAnalyzeOutput}
                   </p>
                   {quickAnalyzeTokens && quickAnalyzeTokens.length > 0 && (
@@ -1336,13 +1336,13 @@ export function SubtitleStudio() {
                       {quickAnalyzeTokens.map((tok, tIdx) => (
                         <span
                           key={`quick-tok-${tIdx}`}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800 font-jp"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface border border-line font-jp"
                         >
-                          <span className="font-semibold text-[#172033] dark:text-slate-100">
+                          <span className="font-semibold text-text">
                             {tok.surface}
                           </span>
-                          <span className="text-[#64748B] dark:text-slate-400">→</span>
-                          <span className="text-[#2563EB] dark:text-[#7DD3FC]">{tok.hiragana}</span>
+                          <span className="text-text-muted">→</span>
+                          <span className="text-accent-strong dark:text-accent">{tok.hiragana}</span>
                         </span>
                       ))}
                     </div>
@@ -1352,16 +1352,16 @@ export function SubtitleStudio() {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+          <div className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden">
             {segments.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#64748B] dark:text-slate-400">
+              <div className="p-8 text-center text-sm text-text-muted">
                 No segments loaded yet. Import subtitles or load the sample lesson first.
               </div>
             ) : (
               segments.map((seg, idx) => (
                 <div key={seg.id} className="p-4 sm:p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-mono-tabular text-[#64748B] dark:text-slate-400">
+                    <span className="text-xs font-mono-tabular text-text-muted">
                       #{idx + 1} · {formatVttTimestamp(seg.startTime)} → {formatVttTimestamp(seg.endTime)}
                     </span>
                     <div className="flex items-center gap-2">
@@ -1371,7 +1371,7 @@ export function SubtitleStudio() {
                           onClick={() =>
                             setExpandedTokensId((prev) => (prev === seg.id ? null : seg.id))
                           }
-                          className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-[#2563EB] dark:text-[#38BDF8] hover:bg-[#F5F8FF] dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                          className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-accent-strong dark:text-accent hover:bg-surface-2 transition-colors whitespace-nowrap"
                         >
                           {expandedTokensId === seg.id
                             ? 'Hide Word Analysis'
@@ -1381,7 +1381,7 @@ export function SubtitleStudio() {
                       <button
                         type="button"
                         onClick={() => void handleRegenerateSingleRow(seg.id)}
-                        className="min-h-[36px] px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-[#172033] dark:text-slate-200 transition-colors whitespace-nowrap"
+                        className="min-h-[36px] px-3 rounded-lg bg-surface-2 hover:bg-line text-xs font-medium text-text transition-colors whitespace-nowrap"
                       >
                         Analyze Row
                       </button>
@@ -1390,16 +1390,16 @@ export function SubtitleStudio() {
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div>
-                      <p className="text-xs text-[#64748B] dark:text-slate-400 mb-1">
+                      <p className="text-xs text-text-muted mb-1">
                         Layer 1 · Original Japanese
                       </p>
-                      <p className="text-base font-jp font-medium text-[#172033] dark:text-slate-100">
+                      <p className="text-base font-jp font-medium text-text">
                         {seg.japanese || '—'}
                       </p>
                     </div>
 
                     <div>
-                      <label className="block text-xs text-[#64748B] dark:text-slate-400 mb-1">
+                      <label className="block text-xs text-text-muted mb-1">
                         Layer 2 · Hiragana Reading (Editable)
                       </label>
                       <input
@@ -1414,23 +1414,23 @@ export function SubtitleStudio() {
                           );
                         }}
                         placeholder="Click Generate Hiragana Readings or edit manually..."
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-jp text-[#2563EB] dark:text-[#7DD3FC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                        className="w-full min-h-[40px] px-3 rounded-xl bg-surface-2 border border-line text-sm font-jp text-accent-strong dark:text-accent focus:outline-none focus:ring-2 focus:ring-accent"
                       />
                     </div>
                   </div>
 
                   {expandedTokensId === seg.id && seg.tokens && (
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2 text-xs">
+                    <div className="pt-2 border-t border-line flex flex-wrap gap-2 text-xs">
                       {seg.tokens.map((tok, tIdx) => (
                         <span
                           key={`${seg.id}-tok-${tIdx}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 font-jp"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-2 border border-line font-jp"
                         >
-                          <span className="font-semibold text-[#172033] dark:text-slate-100">
+                          <span className="font-semibold text-text">
                             {tok.surface}
                           </span>
-                          <span className="text-[#64748B] dark:text-slate-400">→</span>
-                          <span className="text-[#2563EB] dark:text-[#7DD3FC]">{tok.hiragana}</span>
+                          <span className="text-text-muted">→</span>
+                          <span className="text-accent-strong dark:text-accent">{tok.hiragana}</span>
                         </span>
                       ))}
                     </div>
@@ -1446,13 +1446,13 @@ export function SubtitleStudio() {
       {activeStep === 'edit' && (
         <section className="space-y-4">
           {/* Editor Toolbar */}
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-2xl bg-surface border border-line p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={history.past.length === 0}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-[#172033] dark:text-slate-100 whitespace-nowrap"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-2 hover:bg-line disabled:opacity-40 text-xs font-semibold text-text whitespace-nowrap"
               >
                 <Undo2 className="w-4 h-4" />
                 <span>Undo</span>
@@ -1461,7 +1461,7 @@ export function SubtitleStudio() {
                 type="button"
                 onClick={handleRedo}
                 disabled={history.future.length === 0}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-[#172033] dark:text-slate-100 whitespace-nowrap"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-2 hover:bg-line disabled:opacity-40 text-xs font-semibold text-text whitespace-nowrap"
               >
                 <Redo2 className="w-4 h-4" />
                 <span>Redo</span>
@@ -1474,7 +1474,7 @@ export function SubtitleStudio() {
                     createSubtitleSegment(prev[prev.length - 1]),
                   ])
                 }
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold whitespace-nowrap"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent text-xs font-semibold whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Segment</span>
@@ -1482,7 +1482,7 @@ export function SubtitleStudio() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-[#64748B] dark:text-slate-400">Shift All:</span>
+              <span className="text-xs text-text-muted">Shift All:</span>
               {[-0.5, -0.1, 0.1, 0.5].map((delta) => (
                 <button
                   key={delta}
@@ -1491,7 +1491,7 @@ export function SubtitleStudio() {
                   onClick={() =>
                     commitSegments((prev) => shiftAllSegmentTimestamps(prev, delta))
                   }
-                  className="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono-tabular font-medium text-[#172033] dark:text-slate-200 hover:border-[#2563EB]/50 disabled:opacity-40 whitespace-nowrap"
+                  className="min-h-[40px] px-2.5 py-1.5 rounded-xl bg-surface-2 border border-line text-xs font-mono-tabular font-medium text-text hover:border-accent/50 disabled:opacity-40 whitespace-nowrap"
                 >
                   {delta > 0 ? `+${delta}s` : `${delta}s`}
                 </button>
@@ -1500,7 +1500,7 @@ export function SubtitleStudio() {
                 type="button"
                 disabled={isGeneratingHiragana || segments.length === 0}
                 onClick={() => void handleGenerateHiraganaAll(true)}
-                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-[#172033] dark:text-slate-100 disabled:opacity-40 whitespace-nowrap"
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-2 hover:bg-line text-xs font-semibold text-text disabled:opacity-40 whitespace-nowrap"
               >
                 <Languages className="w-3.5 h-3.5" />
                 <span>Fill Missing Hiragana</span>
@@ -1510,14 +1510,14 @@ export function SubtitleStudio() {
 
           {/* Segment Cards */}
           {segments.length === 0 ? (
-            <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-8 text-center space-y-3">
-              <p className="text-sm text-[#64748B] dark:text-slate-400">
+            <div className="rounded-2xl bg-surface border border-line p-8 text-center space-y-3">
+              <p className="text-sm text-text-muted">
                 No subtitle segments yet. Add a segment manually or import an .SRT / .VTT file.
               </p>
               <button
                 type="button"
                 onClick={() => commitSegments([createSubtitleSegment()])}
-                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold"
+                className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-on-accent text-xs font-semibold"
               >
                 <Plus className="w-4 h-4" />
                 <span>Create First Segment</span>
@@ -1528,16 +1528,16 @@ export function SubtitleStudio() {
               {segments.map((seg, idx) => (
                 <div
                   key={seg.id}
-                  className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 sm:p-5 space-y-4"
+                  className="rounded-2xl bg-surface border border-line p-4 sm:p-5 space-y-4"
                 >
                   {/* Segment Header: Index, Timestamps & Timeline Actions */}
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="text-xs font-mono-tabular font-semibold text-[#64748B] dark:text-slate-400">
+                      <span className="text-xs font-mono-tabular font-semibold text-text-muted">
                         #{idx + 1}
                       </span>
 
-                      <label className="inline-flex items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400">
+                      <label className="inline-flex items-center gap-1.5 text-xs text-text-muted">
                         <span>Start</span>
                         <input
                           type="text"
@@ -1558,11 +1558,11 @@ export function SubtitleStudio() {
                               )
                             );
                           }}
-                          className="w-28 min-h-[38px] px-2.5 rounded-lg bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono-tabular text-xs text-[#172033] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                          className="w-28 min-h-[38px] px-2.5 rounded-lg bg-surface-2 border border-line font-mono-tabular text-xs text-text focus:outline-none focus:ring-2 focus:ring-accent"
                         />
                       </label>
 
-                      <label className="inline-flex items-center gap-1.5 text-xs text-[#64748B] dark:text-slate-400">
+                      <label className="inline-flex items-center gap-1.5 text-xs text-text-muted">
                         <span>End</span>
                         <input
                           type="text"
@@ -1582,7 +1582,7 @@ export function SubtitleStudio() {
                               )
                             );
                           }}
-                          className="w-28 min-h-[38px] px-2.5 rounded-lg bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono-tabular text-xs text-[#172033] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                          className="w-28 min-h-[38px] px-2.5 rounded-lg bg-surface-2 border border-line font-mono-tabular text-xs text-text focus:outline-none focus:ring-2 focus:ring-accent"
                         />
                       </label>
 
@@ -1592,7 +1592,7 @@ export function SubtitleStudio() {
                           seekToTime(seg.startTime, true);
                           setActiveStep('export');
                         }}
-                        className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-[#2563EB]/10 dark:bg-[#38BDF8]/15 text-[#2563EB] dark:text-[#38BDF8] text-xs font-semibold hover:bg-[#2563EB]/20 whitespace-nowrap"
+                        className="min-h-[38px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-accent/10 text-accent-strong dark:text-accent text-xs font-semibold hover:bg-accent/20 whitespace-nowrap"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         <span>Seek</span>
@@ -1607,7 +1607,7 @@ export function SubtitleStudio() {
                         onClick={() =>
                           commitSegments((prev) => reorderSubtitleSegment(prev, seg.id, 'up'))
                         }
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-[#64748B] dark:text-slate-300 hover:bg-[#F5F8FF] dark:hover:bg-slate-800 disabled:opacity-35"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-line text-text-muted hover:bg-surface-2 disabled:opacity-35"
                       >
                         <ArrowUp className="w-4 h-4" />
                       </button>
@@ -1618,7 +1618,7 @@ export function SubtitleStudio() {
                         onClick={() =>
                           commitSegments((prev) => reorderSubtitleSegment(prev, seg.id, 'down'))
                         }
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-[#64748B] dark:text-slate-300 hover:bg-[#F5F8FF] dark:hover:bg-slate-800 disabled:opacity-35"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-line text-text-muted hover:bg-surface-2 disabled:opacity-35"
                       >
                         <ArrowDown className="w-4 h-4" />
                       </button>
@@ -1628,7 +1628,7 @@ export function SubtitleStudio() {
                         onClick={() =>
                           commitSegments((prev) => splitSubtitleSegment(prev, seg.id))
                         }
-                        className="min-h-[38px] inline-flex items-center gap-1 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F8FF] dark:hover:bg-slate-800 whitespace-nowrap"
+                        className="min-h-[38px] inline-flex items-center gap-1 px-2.5 rounded-lg border border-line text-xs font-medium text-text hover:bg-surface-2 whitespace-nowrap"
                       >
                         <Split className="w-3.5 h-3.5" />
                         <span>Split</span>
@@ -1640,7 +1640,7 @@ export function SubtitleStudio() {
                         onClick={() =>
                           commitSegments((prev) => mergeAdjacentSubtitleSegments(prev, seg.id))
                         }
-                        className="min-h-[38px] inline-flex items-center gap-1 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-medium text-[#172033] dark:text-slate-200 hover:bg-[#F5F8FF] dark:hover:bg-slate-800 disabled:opacity-35 whitespace-nowrap"
+                        className="min-h-[38px] inline-flex items-center gap-1 px-2.5 rounded-lg border border-line text-xs font-medium text-text hover:bg-surface-2 disabled:opacity-35 whitespace-nowrap"
                       >
                         <Merge className="w-3.5 h-3.5" />
                         <span>Merge Next</span>
@@ -1655,7 +1655,7 @@ export function SubtitleStudio() {
                               .map((row, i) => ({ ...row, index: i }))
                           )
                         }
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg border border-line text-text-muted hover:text-danger"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1666,13 +1666,13 @@ export function SubtitleStudio() {
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                        <span className="text-xs font-medium text-text-muted">
                           Layer 1 · Japanese
                         </span>
                         <button
                           type="button"
                           onClick={() => void handleRegenerateSingleRow(seg.id)}
-                          className="text-[11px] font-medium text-[#2563EB] dark:text-[#38BDF8] hover:underline"
+                          className="text-[11px] font-medium text-accent-strong dark:text-accent hover:underline"
                         >
                           Sync Hiragana
                         </button>
@@ -1689,12 +1689,12 @@ export function SubtitleStudio() {
                           );
                         }}
                         placeholder="今日は学校へ行きます。"
-                        className="w-full rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 text-sm font-jp text-[#172033] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                        className="w-full rounded-xl bg-surface-2 border border-line p-2.5 text-sm font-jp text-text focus:outline-none focus:ring-2 focus:ring-accent"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <span className="block text-xs font-medium text-[#64748B] dark:text-slate-400">
+                      <span className="block text-xs font-medium text-text-muted">
                         Layer 2 · Hiragana Reading
                       </span>
                       <textarea
@@ -1709,12 +1709,12 @@ export function SubtitleStudio() {
                           );
                         }}
                         placeholder="きょうはがっこうへいきます。"
-                        className="w-full rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 text-sm font-jp text-[#2563EB] dark:text-[#7DD3FC] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                        className="w-full rounded-xl bg-surface-2 border border-line p-2.5 text-sm font-jp text-accent-strong dark:text-accent focus:outline-none focus:ring-2 focus:ring-accent"
                       />
                     </div>
 
                     <div className="space-y-1">
-                      <span className="block text-xs font-medium text-[#64748B] dark:text-slate-400">
+                      <span className="block text-xs font-medium text-text-muted">
                         Layer 3 · Burmese Translation
                       </span>
                       <textarea
@@ -1731,7 +1731,7 @@ export function SubtitleStudio() {
                           );
                         }}
                         placeholder="ဒီနေ့ ကျောင်းကို သွားမယ်။"
-                        className="w-full rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 text-sm font-mm text-[#172033] dark:text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                        className="w-full rounded-xl bg-surface-2 border border-line p-2.5 text-sm font-mm text-text-muted leading-relaxed focus:outline-none focus:ring-2 focus:ring-accent"
                       />
                     </div>
                   </div>
@@ -1746,7 +1746,7 @@ export function SubtitleStudio() {
       {false && (
         <section className="space-y-6">
           {/* Video Source Selector */}
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-2xl bg-surface border border-line p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="flex flex-col sm:flex-row gap-2">
               <div className="relative flex-1">
                 <Youtube className="w-4 h-4 text-red-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1755,25 +1755,25 @@ export function SubtitleStudio() {
                   value={youtubeUrlInput}
                   onChange={(e) => setYoutubeUrlInput(e.target.value)}
                   placeholder="Paste YouTube URL for synced embed playback..."
-                  className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-[#172033] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface-2 border border-line text-xs text-text focus:outline-none focus:ring-2 focus:ring-accent"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleConnectYouTube}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent text-xs font-semibold whitespace-nowrap shrink-0"
               >
                 Load YouTube
               </button>
             </div>
 
             <div className="flex items-center justify-between gap-3 sm:justify-end">
-              <span className="text-xs text-[#64748B] dark:text-slate-400 truncate">
+              <span className="text-xs text-text-muted truncate">
                 {videoSourceType === 'local' && localVideoName
                   ? `Local video: ${localVideoName}`
                   : 'Or preview offline with a local video file'}
               </span>
-              <label className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold text-[#172033] dark:text-slate-100 cursor-pointer whitespace-nowrap shrink-0">
+              <label className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-2 hover:bg-line text-xs font-semibold text-text cursor-pointer whitespace-nowrap shrink-0">
                 <Film className="w-4 h-4" />
                 <span>Open Local Video</span>
                 <input
@@ -1792,7 +1792,7 @@ export function SubtitleStudio() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Left 7 Columns: Video Frame + 3-Layer Overlay + Transport Controls */}
             <div className="lg:col-span-7 space-y-4">
-              <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-[#080E1E] border border-slate-200/80 dark:border-slate-800/90">
+              <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-chrome border border-line">
                 {videoSourceType === 'youtube' && youtubeVideoId ? (
                   <YouTubeSyncPlayer
                     ref={youtubePlayerRef}
@@ -1820,15 +1820,15 @@ export function SubtitleStudio() {
                     }}
                     onPlay={() => setIsPlaying(true)}
                     onPause={() => setIsPlaying(false)}
-                    className="w-full h-full object-contain bg-black"
+                    className="w-full h-full object-contain bg-chrome"
                   />
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-2 text-slate-300">
-                    <Film className="w-9 h-9 text-slate-500" />
-                    <p className="text-sm font-semibold text-white">
+                  <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-2 text-stone-300">
+                    <Film className="w-9 h-9 text-stone-500" />
+                    <p className="text-sm font-semibold text-stone-100">
                       3-Layer Subtitle Viewport Preview
                     </p>
-                    <p className="text-xs text-slate-400 max-w-md">
+                    <p className="text-xs text-stone-400 max-w-md">
                       Load a YouTube link or local video above, or click any subtitle segment on the right to preview its 3-layer rendering live.
                     </p>
                   </div>
@@ -1888,13 +1888,13 @@ export function SubtitleStudio() {
               </div>
 
               {/* Playback Speed & Transport Controls */}
-              <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-2xl bg-surface border border-line p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     aria-label="Previous subtitle segment"
                     onClick={() => jumpRelativeSegment(-1)}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[#172033] dark:text-slate-100"
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-surface-2 hover:bg-line text-text"
                   >
                     <SkipBack className="w-4 h-4" />
                   </button>
@@ -1903,7 +1903,7 @@ export function SubtitleStudio() {
                     aria-label={isPlaying ? 'Pause' : 'Play'}
                     onClick={togglePlayPause}
                     disabled={videoSourceType === 'none'}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-40 text-white"
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-accent hover:bg-accent-strong disabled:opacity-40 text-on-accent hover:text-white dark:hover:text-on-accent"
                   >
                     {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
                   </button>
@@ -1911,18 +1911,18 @@ export function SubtitleStudio() {
                     type="button"
                     aria-label="Next subtitle segment"
                     onClick={() => jumpRelativeSegment(1)}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[#172033] dark:text-slate-100"
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-surface-2 hover:bg-line text-text"
                   >
                     <SkipForward className="w-4 h-4" />
                   </button>
-                  <span className="ml-1 text-xs font-mono-tabular text-[#64748B] dark:text-slate-400">
+                  <span className="ml-1 text-xs font-mono-tabular text-text-muted">
                     {formatVttTimestamp(currentTime)}
                     {duration > 0 ? ` / ${formatVttTimestamp(duration)}` : ''}
                   </span>
                 </div>
 
                 {/* Speeds: 0.5x, 0.75x, 1x, 1.25x, 1.5x */}
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-surface-2 border border-line">
                   {PLAYBACK_SPEEDS.map((speed) => (
                     <button
                       key={speed}
@@ -1930,8 +1930,8 @@ export function SubtitleStudio() {
                       onClick={() => setPlaybackRate(speed)}
                       className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono-tabular font-semibold transition-colors whitespace-nowrap ${
                         playbackRate === speed
-                          ? 'bg-[#2563EB] text-white'
-                          : 'text-[#64748B] dark:text-slate-400 hover:text-[#172033] dark:hover:text-slate-100'
+                          ? 'bg-accent text-on-accent'
+                          : 'text-text-muted hover:text-text'
                       }`}
                     >
                       {speed}x
@@ -1941,18 +1941,18 @@ export function SubtitleStudio() {
               </div>
 
               {/* Display Settings Panel */}
-              <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 space-y-4">
+              <div className="rounded-2xl bg-surface border border-line p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="w-4 h-4 text-[#2563EB] dark:text-[#38BDF8]" />
-                    <h3 className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+                    <SlidersHorizontal className="w-4 h-4 text-accent-strong dark:text-accent" />
+                    <h3 className="text-sm font-semibold text-text">
                       Subtitle Display Settings
                     </h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => setDisplaySettings({ ...DEFAULT_SUBTITLE_DISPLAY_SETTINGS })}
-                    className="text-xs font-medium text-[#2563EB] dark:text-[#38BDF8] hover:underline"
+                    className="text-xs font-medium text-accent-strong dark:text-accent hover:underline"
                   >
                     Reset Defaults
                   </button>
@@ -1988,8 +1988,8 @@ export function SubtitleStudio() {
                       }
                       className={`min-h-[40px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
                         item.active
-                          ? 'bg-[#2563EB]/10 border-[#2563EB]/40 text-[#2563EB] dark:bg-[#38BDF8]/15 dark:border-[#38BDF8]/40 dark:text-[#38BDF8]'
-                          : 'bg-[#F5F8FF] dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-[#64748B] dark:text-slate-400'
+                          ? 'bg-accent/10 border-accent/40 text-accent-strong dark:text-accent'
+                          : 'bg-surface-2 border-line text-text-muted'
                       }`}
                     >
                       {item.active ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -1998,9 +1998,9 @@ export function SubtitleStudio() {
                   ))}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2 border-t border-line">
                   <label className="space-y-1.5">
-                    <span className="flex justify-between text-xs text-[#64748B] dark:text-slate-400">
+                    <span className="flex justify-between text-xs text-text-muted">
                       <span>Font Size</span>
                       <span className="font-mono-tabular">{displaySettings.fontSizePx}px</span>
                     </span>
@@ -2016,12 +2016,12 @@ export function SubtitleStudio() {
                           fontSizePx: Number(e.target.value),
                         }))
                       }
-                      className="w-full accent-[#2563EB]"
+                      className="w-full accent-accent"
                     />
                   </label>
 
                   <label className="space-y-1.5">
-                    <span className="flex justify-between text-xs text-[#64748B] dark:text-slate-400">
+                    <span className="flex justify-between text-xs text-text-muted">
                       <span>Background Opacity</span>
                       <span className="font-mono-tabular">
                         {Math.round(displaySettings.backgroundOpacity * 100)}%
@@ -2039,12 +2039,12 @@ export function SubtitleStudio() {
                           backgroundOpacity: Number(e.target.value),
                         }))
                       }
-                      className="w-full accent-[#2563EB]"
+                      className="w-full accent-accent"
                     />
                   </label>
 
                   <label className="space-y-1.5">
-                    <span className="flex justify-between text-xs text-[#64748B] dark:text-slate-400">
+                    <span className="flex justify-between text-xs text-text-muted">
                       <span>Line Spacing</span>
                       <span className="font-mono-tabular">
                         {displaySettings.lineSpacing.toFixed(2)}
@@ -2062,13 +2062,13 @@ export function SubtitleStudio() {
                           lineSpacing: Number(e.target.value),
                         }))
                       }
-                      className="w-full accent-[#2563EB]"
+                      className="w-full accent-accent"
                     />
                   </label>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-line">
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-surface-2 border border-line">
                     {(['top', 'middle', 'bottom'] as const).map((pos) => (
                       <button
                         key={pos}
@@ -2078,8 +2078,8 @@ export function SubtitleStudio() {
                         }
                         className={`min-h-[36px] px-3 rounded-lg text-xs font-medium capitalize transition-colors ${
                           displaySettings.position === pos
-                            ? 'bg-[#2563EB] text-white'
-                            : 'text-[#64748B] dark:text-slate-400'
+                            ? 'bg-accent text-on-accent'
+                            : 'text-text-muted'
                         }`}
                       >
                         {pos}
@@ -2087,7 +2087,7 @@ export function SubtitleStudio() {
                     ))}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-[#64748B] dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-text-muted">
                     <label className="inline-flex items-center gap-1.5 cursor-pointer">
                       <span>JP</span>
                       <input
@@ -2136,30 +2136,30 @@ export function SubtitleStudio() {
             </div>
 
             {/* Right 5 Columns: Synchronized Cue List */}
-            <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 overflow-hidden flex flex-col max-h-[700px]">
-              <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+            <div className="lg:col-span-5 rounded-2xl bg-surface border border-line overflow-hidden flex flex-col max-h-[700px]">
+              <div className="p-4 border-b border-line flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+                  <h3 className="text-sm font-semibold text-text">
                     Synchronized Cue List
                   </h3>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400">
+                  <p className="text-xs text-text-muted">
                     Click any segment to seek playback
                   </p>
                 </div>
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#64748B] dark:text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-text-muted cursor-pointer">
                   <input
                     type="checkbox"
                     checked={autoScrollCue}
                     onChange={(e) => setAutoScrollCue(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[#2563EB]"
+                    className="w-4 h-4 rounded accent-accent"
                   />
                   <span>Auto-scroll</span>
                 </label>
               </div>
 
-              <div className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 flex-1">
+              <div className="overflow-y-auto divide-y divide-line flex-1">
                 {segments.length === 0 ? (
-                  <p className="p-6 text-xs text-[#64748B] dark:text-slate-400 text-center">
+                  <p className="p-6 text-xs text-text-muted text-center">
                     No subtitle segments available.
                   </p>
                 ) : (
@@ -2173,34 +2173,34 @@ export function SubtitleStudio() {
                         onClick={() => seekToTime(seg.startTime, true)}
                         className={`w-full text-left p-4 space-y-1.5 transition-colors ${
                           isActive
-                            ? 'bg-[#2563EB]/10 dark:bg-[#2563EB]/20'
-                            : 'hover:bg-[#F5F8FF] dark:hover:bg-slate-800/50'
+                            ? 'bg-accent/10 dark:bg-accent/20'
+                            : 'hover:bg-surface-2'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#64748B] dark:text-slate-400">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-text-muted">
                           <span>
                             #{idx + 1} · {formatVttTimestamp(seg.startTime)} →{' '}
                             {formatVttTimestamp(seg.endTime)}
                           </span>
                           {isActive && (
-                            <span className="font-sans font-semibold text-[#2563EB] dark:text-[#38BDF8]">
+                            <span className="font-sans font-semibold text-accent-strong dark:text-accent">
                               Active
                             </span>
                           )}
                         </div>
 
                         {displaySettings.showJapanese && seg.japanese.trim() && (
-                          <p className="text-sm font-jp font-semibold text-[#172033] dark:text-slate-100">
+                          <p className="text-sm font-jp font-semibold text-text">
                             {seg.japanese}
                           </p>
                         )}
                         {displaySettings.showHiragana && seg.hiragana.trim() && (
-                          <p className="text-xs font-jp text-[#2563EB] dark:text-[#7DD3FC]">
+                          <p className="text-xs font-jp text-accent-strong dark:text-accent">
                             {seg.hiragana}
                           </p>
                         )}
                         {displaySettings.showBurmese && seg.burmese.trim() && (
-                          <p className="text-xs font-mm text-[#475569] dark:text-slate-300 leading-relaxed">
+                          <p className="text-xs font-mm text-text-muted leading-relaxed">
                             {seg.burmese}
                           </p>
                         )}
@@ -2218,12 +2218,12 @@ export function SubtitleStudio() {
       {activeStep === 'export' && (
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Format Selector */}
-          <div className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 space-y-3">
+          <div className="lg:col-span-5 rounded-2xl bg-surface border border-line p-5 space-y-3">
             <div>
-              <h2 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+              <h2 className="text-base font-semibold text-text">
                 Export Subtitle Format
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-text-muted mt-0.5">
                 All files preserve exact cue timestamps using UTF-8 Unicode encoding.
               </p>
             </div>
@@ -2238,20 +2238,20 @@ export function SubtitleStudio() {
                     onClick={() => setExportFormat(opt.format)}
                     className={`w-full text-left p-3.5 rounded-xl border transition-colors flex items-start justify-between gap-3 ${
                       selected
-                        ? 'bg-[#2563EB]/10 border-[#2563EB] dark:bg-[#2563EB]/20 dark:border-[#38BDF8]'
-                        : 'bg-[#F5F8FF] dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-[#2563EB]/40'
+                        ? 'bg-accent/10 border-accent dark:bg-accent/20'
+                        : 'bg-surface-2 border-line hover:border-accent/40'
                     }`}
                   >
                     <div className="space-y-0.5 min-w-0">
-                      <p className="text-sm font-mono-tabular font-semibold text-[#172033] dark:text-slate-100">
+                      <p className="text-sm font-mono-tabular font-semibold text-text">
                         {opt.label}
                       </p>
-                      <p className="text-xs text-[#64748B] dark:text-slate-400">
+                      <p className="text-xs text-text-muted">
                         {opt.description}
                       </p>
                     </div>
                     {selected && (
-                      <Check className="w-4 h-4 text-[#2563EB] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                      <Check className="w-4 h-4 text-accent-strong dark:text-accent shrink-0 mt-0.5" />
                     )}
                   </button>
                 );
@@ -2260,13 +2260,13 @@ export function SubtitleStudio() {
           </div>
 
           {/* UTF-8 Live Preview & Download */}
-          <div className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 space-y-4">
+          <div className="lg:col-span-7 rounded-2xl bg-surface border border-line p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+                <h3 className="text-sm font-semibold text-text">
                   Preview · {getExportFileName(exportFormat)}
                 </h3>
-                <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-text-muted mt-0.5">
                   UTF-8 encoded · {segments.length} timeline segments
                   {exportFormat.endsWith('.srt')
                     ? ` · Timestamp format ${formatSrtTimestamp(segments[0]?.startTime ?? 0)}`
@@ -2279,7 +2279,7 @@ export function SubtitleStudio() {
                   type="button"
                   onClick={() => void handleCopyExport()}
                   disabled={!exportPreviewText.trim()}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-[#172033] dark:text-slate-100 whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-2 hover:bg-line disabled:opacity-40 text-xs font-semibold text-text whitespace-nowrap"
                 >
                   <Copy className="w-4 h-4" />
                   <span>Copy</span>
@@ -2288,7 +2288,7 @@ export function SubtitleStudio() {
                   type="button"
                   onClick={handleDownloadExport}
                   disabled={!exportPreviewText.trim()}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-40 text-white text-xs font-semibold whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong disabled:opacity-40 text-on-accent hover:text-white dark:hover:text-on-accent text-xs font-semibold whitespace-nowrap"
                 >
                   <Download className="w-4 h-4" />
                   <span>Download {getExportFileName(exportFormat)}</span>
@@ -2298,7 +2298,7 @@ export function SubtitleStudio() {
                     type="button"
                     onClick={handleSendToListening}
                     disabled={!exportPreviewText.trim()}
-                    className="min-h-[44px] w-full sm:w-auto max-w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold text-center"
+                    className="min-h-[44px] w-full sm:w-auto max-w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-success hover:bg-success/90 disabled:opacity-40 text-white dark:text-base text-xs font-semibold text-center"
                   >
                     <Send className="w-4 h-4 shrink-0" />
                     <span className="break-words">Send to Listening Studio</span>
@@ -2307,7 +2307,7 @@ export function SubtitleStudio() {
               </div>
             </div>
 
-            <pre className="max-h-[520px] overflow-auto rounded-xl bg-[#F5F8FF] dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 text-xs font-mono-tabular font-jp font-mm text-[#172033] dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
+            <pre className="max-h-[520px] overflow-auto rounded-xl bg-surface-2 border border-line p-4 text-xs font-mono-tabular font-jp font-mm text-text whitespace-pre-wrap leading-relaxed">
               {exportPreviewText || 'No cues available for this export format yet.'}
             </pre>
           </div>

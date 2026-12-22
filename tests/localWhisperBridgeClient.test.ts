@@ -1,11 +1,34 @@
 import assert from 'node:assert/strict';
-import { checkLocalWhisperBridge, transcribeWithLocalWhisper } from '../src/services/localWhisperBridge';
+import { Capacitor } from '@capacitor/core';
+import { checkLocalWhisperBridge, isLocalWhisperSupported, transcribeWithLocalWhisper } from '../src/services/localWhisperBridge';
 
 const originalFetch = globalThis.fetch;
+const originalGetPlatform = Capacitor.getPlatform;
 const calls: Array<{ input: RequestInfo | URL; init?: RequestInit }> = [];
 
 async function run() {
   try {
+    Capacitor.getPlatform = () => 'android';
+    assert.equal(isLocalWhisperSupported(), false);
+    let androidFetchCount = 0;
+    globalThis.fetch = (async () => {
+      androidFetchCount += 1;
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    await assert.rejects(checkLocalWhisperBridge('local-test-token'), /not available on Android/);
+    await assert.rejects(
+      transcribeWithLocalWhisper(
+        new File(['local media'], 'android.webm', { type: 'video/webm' }),
+        'local-test-token',
+        new AbortController().signal,
+        () => {},
+      ),
+      /not available on Android/,
+    );
+    assert.equal(androidFetchCount, 0);
+
+    Capacitor.getPlatform = () => 'web';
+    assert.equal(isLocalWhisperSupported(), true);
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ input, init });
       return new Response(JSON.stringify({ ok: true, engine: 'whisper-cli', language: 'ja' }), { status: 200 });
@@ -40,6 +63,7 @@ async function run() {
     await assert.rejects(checkLocalWhisperBridge('wrong'), /token was rejected/i);
     console.log('PASS: Local bridge health, loopback request, streamed progress, selected-file headers and Japanese SRT response');
   } finally {
+    Capacitor.getPlatform = originalGetPlatform;
     globalThis.fetch = originalFetch;
   }
 }

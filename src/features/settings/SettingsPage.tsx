@@ -323,26 +323,26 @@ export function SettingsPage() {
   return (
     <div className="space-y-8 max-w-4xl">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-[#172033] dark:text-slate-100">
+        <h1 className="text-2xl font-bold tracking-tight text-text">
           Settings
         </h1>
-        <p className="mt-1 text-sm text-[#64748B] dark:text-slate-400">
+        <p className="mt-1 text-sm text-text-muted">
           Personalize your Japanese profile, display scripts, audio playback, daily goals, and local storage.
         </p>
       </div>
 
       {/* Cloud Account & Authentication */}
-      <section className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-4">
+      <section className="rounded-2xl bg-surface border border-line p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#2563EB]/10 dark:bg-[#38BDF8]/15 text-[#2563EB] dark:text-[#38BDF8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-accent/10 text-accent-strong dark:text-accent flex items-center justify-center shrink-0">
               {isAuthenticated ? <UserCheck className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
             </div>
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+              <h2 className="text-base font-semibold text-text">
                 Cloud Account &amp; Session
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-slate-400 truncate">
+              <p className="text-xs text-text-muted truncate">
                 {isAuthenticated && authUser
                   ? `Signed in as ${authUser.displayName} (${authUser.email}) · ${
                       storageBackend === 'postgresql' ? 'PostgreSQL' : 'Preview Session'
@@ -358,7 +358,7 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('account')}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong text-on-accent text-xs font-semibold whitespace-nowrap shrink-0"
                 >
                   <UserCheck className="w-4 h-4" />
                   <span>Manage Account &amp; Devices</span>
@@ -366,7 +366,7 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => void authLogout()}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold whitespace-nowrap shrink-0"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-2 hover:bg-line text-xs font-semibold whitespace-nowrap shrink-0"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>Sign Out</span>
@@ -380,7 +380,7 @@ export function SettingsPage() {
                     setAuthMode('login');
                     setActiveTab('account');
                   }}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong text-on-accent text-xs font-semibold whitespace-nowrap shrink-0"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Sign In</span>
@@ -391,7 +391,7 @@ export function SettingsPage() {
                     setAuthMode('register');
                     setActiveTab('account');
                   }}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold whitespace-nowrap shrink-0"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-2 hover:bg-line text-xs font-semibold whitespace-nowrap shrink-0"
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>Create Account</span>
@@ -409,20 +409,20 @@ export function SettingsPage() {
       <DataMigrationPanel />
 
       {/* Profile & Learning Level */}
-      <section className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-5">
+      <section className="rounded-2xl bg-surface border border-line p-5 sm:p-6 space-y-5">
         <div className="flex items-center gap-3">
           <img
             src="/src/assets/images/avatar_learner_1797070436793.jpg"
             alt="Learner avatar"
             referrerPolicy="no-referrer"
-            className="w-12 h-12 rounded-full object-cover bg-blue-100 dark:bg-slate-800"
+            className="w-12 h-12 rounded-full object-cover bg-accent/10"
           />
           <div>
-            <h2 className="text-base font-semibold text-[#172033] dark:text-slate-100 flex items-center gap-2">
-              <User className="w-4 h-4 text-[#2563EB] dark:text-[#38BDF8]" />
+            <h2 className="text-base font-semibold text-text flex items-center gap-2">
+              <User className="w-4 h-4 text-accent-strong dark:text-accent" />
               <span>Learner Profile</span>
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-slate-400">
+            <p className="text-xs text-text-muted">
               Stored locally on your device
             </p>
           </div>
@@ -430,19 +430,19 @@ export function SettingsPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <span className="text-xs font-medium text-text-muted">
               Display Name
             </span>
             <input
               type="text"
               value={settings.learnerName}
               onChange={(e) => void updateSettings({ learnerName: e.target.value })}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-2 border border-line text-sm"
             />
           </label>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <span className="text-xs font-medium text-text-muted">
               Japanese Level
             </span>
             <select
@@ -450,7 +450,7 @@ export function SettingsPage() {
               onChange={(e) =>
                 void updateSettings({ japaneseLevel: e.target.value as JapaneseLevel })
               }
-              className="w-full h-11 px-3.5 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-2 border border-line text-sm"
             >
               {LEVELS.map((lvl) => (
                 <option key={lvl} value={lvl}>
@@ -461,7 +461,7 @@ export function SettingsPage() {
           </label>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <span className="text-xs font-medium text-text-muted">
               Translation Language
             </span>
             <select
@@ -474,7 +474,7 @@ export function SettingsPage() {
                     | 'Burmese & English',
                 })
               }
-              className="w-full h-11 px-3.5 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm"
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-2 border border-line text-sm"
             >
               <option value="Burmese">Burmese (Default)</option>
               <option value="English">English</option>
@@ -485,34 +485,34 @@ export function SettingsPage() {
       </section>
 
       {/* Appearance & Display Layers */}
-      <section className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-5">
+      <section className="rounded-2xl bg-surface border border-line p-5 sm:p-6 space-y-5">
         <SectionHeader
           title="Display & Theme"
           subtitle="Default scripts: Japanese + Hiragana + Romaji + Burmese"
         />
 
-        <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800/80">
+        <div className="flex items-center justify-between py-2 border-b border-line">
           <div>
-            <p className="text-sm font-medium text-[#172033] dark:text-slate-100">
+            <p className="text-sm font-medium text-text">
               Theme Appearance
             </p>
-            <p className="text-xs text-[#64748B] dark:text-slate-400">
-              Switch between soft blue Light Mode and deep navy Dark Mode
+            <p className="text-xs text-text-muted">
+              Switch between warm ivory Light Mode and warm charcoal Dark Mode
             </p>
           </div>
           <button
             type="button"
             onClick={() => void toggleTheme()}
-            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-2 border border-line text-xs font-semibold"
           >
             {settings.theme === 'dark' ? (
               <>
-                <Sun className="w-4 h-4 text-[#38BDF8]" />
+                <Sun className="w-4 h-4 text-accent" />
                 <span>Dark Mode</span>
               </>
             ) : (
               <>
-                <Moon className="w-4 h-4 text-[#2563EB]" />
+                <Moon className="w-4 h-4 text-accent-strong" />
                 <span>Light Mode</span>
               </>
             )}
@@ -543,8 +543,8 @@ export function SettingsPage() {
                 }
                 className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
                   active
-                    ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                    : 'bg-[#F5F8FF] dark:bg-slate-800 text-[#64748B] dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                    ? 'bg-accent text-on-accent border-accent'
+                    : 'bg-surface-2 text-text-muted border-line'
                 }`}
               >
                 {item.label}: {active ? 'Shown' : 'Hidden'}
@@ -555,7 +555,7 @@ export function SettingsPage() {
       </section>
 
       {/* Audio & Daily Goals */}
-      <section className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-5">
+      <section className="rounded-2xl bg-surface border border-line p-5 sm:p-6 space-y-5">
         <SectionHeader
           title="Audio Preferences & Daily Goals"
           subtitle="Default playback speed and daily learning targets"
@@ -563,7 +563,7 @@ export function SettingsPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-2">
-            <span className="block text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <span className="block text-xs font-medium text-text-muted">
               Default Playback Speed
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -574,8 +574,8 @@ export function SettingsPage() {
                   onClick={() => void updateSettings({ defaultPlaybackSpeed: spd })}
                   className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-mono-tabular font-semibold ${
                     settings.defaultPlaybackSpeed === spd
-                      ? 'bg-[#2563EB] text-white'
-                      : 'bg-[#F5F8FF] dark:bg-slate-800 text-[#64748B] dark:text-slate-300'
+                      ? 'bg-accent text-on-accent'
+                      : 'bg-surface-2 text-text-muted'
                   }`}
                 >
                   {spd}x
@@ -585,7 +585,7 @@ export function SettingsPage() {
           </div>
 
           <div className="space-y-2">
-            <span className="block text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <span className="block text-xs font-medium text-text-muted">
               Transcript Auto-Scroll
             </span>
             <button
@@ -595,8 +595,8 @@ export function SettingsPage() {
               }
               className={`min-h-[38px] px-4 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                 settings.autoAdvanceTranscript
-                  ? 'bg-[#2563EB] text-white border-[#2563EB]'
-                  : 'bg-[#F5F8FF] dark:bg-slate-800 text-[#64748B] dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                  ? 'bg-accent text-on-accent border-accent'
+                  : 'bg-surface-2 text-text-muted border-line'
               }`}
             >
               {settings.autoAdvanceTranscript ? 'Follows Playback: On' : 'Follows Playback: Off'}
@@ -606,7 +606,7 @@ export function SettingsPage() {
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <span className="text-xs font-medium text-text-muted">
               Listen Goal (min)
             </span>
             <input
@@ -622,11 +622,11 @@ export function SettingsPage() {
                   },
                 })
               }
-              className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm tabular-nums"
+              className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm tabular-nums"
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <span className="text-xs font-medium text-text-muted">
               Speaking Goal
             </span>
             <input
@@ -642,11 +642,11 @@ export function SettingsPage() {
                   },
                 })
               }
-              className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm tabular-nums"
+              className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm tabular-nums"
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <span className="text-xs font-medium text-text-muted">
               Shadowing Goal
             </span>
             <input
@@ -662,11 +662,11 @@ export function SettingsPage() {
                   },
                 })
               }
-              className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm tabular-nums"
+              className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm tabular-nums"
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <span className="text-xs font-medium text-text-muted">
               Vocabulary Goal
             </span>
             <input
@@ -682,7 +682,7 @@ export function SettingsPage() {
                   },
                 })
               }
-              className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm tabular-nums"
+              className="w-full h-11 px-3 rounded-xl bg-surface-2 border border-line text-sm tabular-nums"
             />
           </label>
         </div>
@@ -691,18 +691,18 @@ export function SettingsPage() {
       {/* Full Database Backup & Safe Restore */}
       <section
         data-testid="full-backup-section"
-        className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-6"
+        className="rounded-2xl bg-surface border border-line p-5 sm:p-6 space-y-6"
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#2563EB]/10 dark:bg-[#38BDF8]/15 text-[#2563EB] dark:text-[#38BDF8] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-accent/10 text-accent-strong dark:text-accent flex items-center justify-center shrink-0">
               <HardDriveDownload className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+              <h2 className="text-base font-semibold text-text">
                 Full Database Backup
               </h2>
-              <p className="text-xs text-[#64748B] dark:text-slate-400">
+              <p className="text-xs text-text-muted">
                 Complete portable snapshot of all 12 IndexedDB stores, audio &amp; voice Blobs, and SHA-256 checksums.
               </p>
             </div>
@@ -713,7 +713,7 @@ export function SettingsPage() {
             data-testid="download-full-backup-btn"
             disabled={isExportingFull || isRestoringBackup}
             onClick={() => void handleDownloadFullBackup()}
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent hover:bg-accent-strong disabled:opacity-60 text-on-accent text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
           >
             {isExportingFull ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -725,20 +725,20 @@ export function SettingsPage() {
         </div>
 
         {(backupProgress || lastBackupResult) && (
-          <div className="space-y-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 p-4">
+          <div className="space-y-3 rounded-xl bg-surface-2 border border-line p-4">
             {backupProgress && (
               <div className="space-y-1.5" data-testid="full-backup-progress">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-[#172033] dark:text-slate-200">
+                  <span className="font-medium text-text">
                     {backupProgress.message}
                   </span>
-                  <span className="font-mono-tabular font-semibold text-[#2563EB] dark:text-[#38BDF8]">
+                  <span className="font-mono-tabular font-semibold text-accent-strong dark:text-accent">
                     {backupProgress.percent}%
                   </span>
                 </div>
-                <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                   <div
-                    className="h-full bg-[#2563EB] dark:bg-[#38BDF8] transition-all duration-200"
+                    className="h-full bg-accent transition-all duration-200"
                     style={{ width: `${backupProgress.percent}%` }}
                   />
                 </div>
@@ -746,26 +746,26 @@ export function SettingsPage() {
             )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-              <div className="rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-slate-800 p-3">
-                <p className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+              <div className="rounded-lg bg-surface border border-line p-3">
+                <p className="text-[11px] font-medium text-text-muted">
                   Records Processed
                 </p>
                 <p
                   data-testid="backup-records-count"
-                  className="mt-1 text-sm font-bold tabular-nums text-[#172033] dark:text-slate-100"
+                  className="mt-1 text-sm font-bold tabular-nums text-text"
                 >
                   {lastBackupResult
                     ? `${lastBackupResult.totalRecords} / ${lastBackupResult.totalRecords}`
                     : `${backupProgress?.recordsProcessed ?? 0} / ${backupProgress?.totalRecords ?? 0}`}
                 </p>
               </div>
-              <div className="rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-slate-800 p-3">
-                <p className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+              <div className="rounded-lg bg-surface border border-line p-3">
+                <p className="text-[11px] font-medium text-text-muted">
                   Binary Files Processed
                 </p>
                 <p
                   data-testid="backup-binary-count"
-                  className="mt-1 text-sm font-bold tabular-nums text-[#172033] dark:text-slate-100"
+                  className="mt-1 text-sm font-bold tabular-nums text-text"
                 >
                   {lastBackupResult
                     ? `${lastBackupResult.totalBinaryFiles} (${formatBytes(
@@ -774,24 +774,24 @@ export function SettingsPage() {
                     : `${backupProgress?.binaryFilesProcessed ?? 0}`}
                 </p>
               </div>
-              <div className="rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-slate-800 p-3">
-                <p className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+              <div className="rounded-lg bg-surface border border-line p-3">
+                <p className="text-[11px] font-medium text-text-muted">
                   Backup File Size
                 </p>
                 <p
                   data-testid="backup-file-size"
-                  className="mt-1 text-sm font-bold tabular-nums text-[#172033] dark:text-slate-100"
+                  className="mt-1 text-sm font-bold tabular-nums text-text"
                 >
                   {lastBackupResult ? formatBytes(lastBackupResult.fileSizeBytes) : 'Pending'}
                 </p>
               </div>
-              <div className="rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-slate-800 p-3">
-                <p className="text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+              <div className="rounded-lg bg-surface border border-line p-3">
+                <p className="text-[11px] font-medium text-text-muted">
                   SHA-256 Digest
                 </p>
                 <p
                   data-testid="backup-checksum-preview"
-                  className="mt-1 text-xs font-mono font-semibold text-[#172033] dark:text-slate-100 truncate"
+                  className="mt-1 text-xs font-mono font-semibold text-text truncate"
                   title={lastBackupResult?.overallChecksum}
                 >
                   {lastBackupResult ? `${lastBackupResult.overallChecksum.slice(0, 14)}…` : 'Pending'}
@@ -807,14 +807,14 @@ export function SettingsPage() {
             data-testid="full-backup-notice"
             className={`rounded-xl p-3.5 border flex items-start gap-2.5 text-xs ${
               backupNotice.type === 'success'
-                ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60 text-emerald-900 dark:text-emerald-200'
-                : 'bg-red-50/80 dark:bg-red-950/30 border-red-200 dark:border-red-900/60 text-red-900 dark:text-red-200'
+                ? 'bg-success-soft border-success/40 text-success'
+                : 'bg-danger-soft border-danger/40 text-danger'
             }`}
           >
             {backupNotice.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-success" />
             ) : (
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-danger" />
             )}
             <div>
               <p className="font-semibold">{backupNotice.title}</p>
@@ -824,22 +824,22 @@ export function SettingsPage() {
         )}
 
         {/* Safe Restore Subsection */}
-        <div className="pt-5 border-t border-slate-100 dark:border-slate-800/80 space-y-4">
+        <div className="pt-5 border-t border-line space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+              <h3 className="text-sm font-semibold text-text">
                 Restore Database
               </h3>
-              <p className="text-xs text-[#64748B] dark:text-slate-400">
+              <p className="text-xs text-text-muted">
                 Select a Nihongo Studio full backup (.json) to validate SHA-256 checksums, binary Blobs, and compatibility before restoring.
               </p>
             </div>
 
-            <label className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 hover:bg-slate-200/70 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#172033] dark:text-slate-100 cursor-pointer whitespace-nowrap shrink-0">
+            <label className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-surface-2 hover:bg-line border border-line text-xs font-semibold text-text cursor-pointer whitespace-nowrap shrink-0">
               {isInspectingBackup ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" />
+                <Loader2 className="w-4 h-4 animate-spin text-accent-strong" />
               ) : (
-                <Upload className="w-4 h-4 text-[#2563EB] dark:text-[#38BDF8]" />
+                <Upload className="w-4 h-4 text-accent-strong dark:text-accent" />
               )}
               <span>{isInspectingBackup ? 'Validating...' : 'Choose Backup File'}</span>
               <input
@@ -861,18 +861,18 @@ export function SettingsPage() {
           </div>
 
           {restoreProgress && (isInspectingBackup || isRestoringBackup) && (
-            <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-1.5">
+            <div className="rounded-xl bg-surface-2 border border-line p-3.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-[#172033] dark:text-slate-200">
+                <span className="font-medium text-text">
                   {restoreProgress.message}
                 </span>
-                <span className="font-mono-tabular font-semibold text-[#2563EB] dark:text-[#38BDF8]">
+                <span className="font-mono-tabular font-semibold text-accent-strong dark:text-accent">
                   {restoreProgress.percent}%
                 </span>
               </div>
-              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
                 <div
-                  className="h-full bg-[#2563EB] dark:bg-[#38BDF8] transition-all duration-200"
+                  className="h-full bg-accent transition-all duration-200"
                   style={{ width: `${restoreProgress.percent}%` }}
                 />
               </div>
@@ -883,10 +883,10 @@ export function SettingsPage() {
             <div
               role="alert"
               data-testid="restore-validation-errors"
-              className="rounded-xl bg-red-50/80 dark:bg-red-950/30 border border-red-200 dark:border-red-900/60 p-4 space-y-2 text-xs text-red-900 dark:text-red-200"
+              className="rounded-xl bg-danger-soft border border-danger/40 p-4 space-y-2 text-xs text-danger"
             >
               <div className="flex items-center gap-2 font-semibold">
-                <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                <ShieldAlert className="w-4 h-4 text-danger shrink-0" />
                 <span>Restore Blocked — Validation Failed ({inspection.fileName})</span>
               </div>
               <ul className="list-disc pl-5 space-y-1">
@@ -900,16 +900,16 @@ export function SettingsPage() {
           {inspection?.valid && inspection.metadata && (
             <div
               data-testid="restore-inspection-summary"
-              className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 p-4 space-y-4"
+              className="rounded-xl bg-surface-2 border border-line p-4 space-y-4"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5">
-                  <ShieldCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <ShieldCheck className="w-5 h-5 text-success shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-xs font-semibold text-[#172033] dark:text-slate-100">
+                    <p className="text-xs font-semibold text-text">
                       Backup Verified · {inspection.fileName}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-[#64748B] dark:text-slate-400 tabular-nums">
+                    <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
                       {inspection.metadata.dbName} v{inspection.metadata.dbVersion} ·{' '}
                       {inspection.metadata.totalRecords} records ·{' '}
                       {inspection.metadata.totalBinaryFiles} binary files (
@@ -922,14 +922,14 @@ export function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => setShowStoreBreakdown((v) => !v)}
-                  className="text-xs font-semibold text-[#2563EB] dark:text-[#38BDF8] hover:underline whitespace-nowrap shrink-0"
+                  className="text-xs font-semibold text-accent-strong dark:text-accent hover:underline whitespace-nowrap shrink-0"
                 >
                   {showStoreBreakdown ? 'Hide 12-Store Breakdown' : 'View 12-Store Breakdown'}
                 </button>
               </div>
 
               {inspection.warnings.length > 0 && (
-                <div className="rounded-lg bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                <div className="rounded-lg bg-warning-soft border border-warning/40 p-3 text-xs text-warning space-y-1">
                   {inspection.warnings.map((w, idx) => (
                     <p key={idx}>{w}</p>
                   ))}
@@ -937,9 +937,9 @@ export function SettingsPage() {
               )}
 
               {showStoreBreakdown && (
-                <div className="overflow-x-auto rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0F172A]">
+                <div className="overflow-x-auto rounded-lg border border-line bg-surface">
                   <table className="w-full text-left text-xs tabular-nums">
-                    <thead className="border-b border-slate-200/80 dark:border-slate-800 text-[#64748B] dark:text-slate-400">
+                    <thead className="border-b border-line text-text-muted">
                       <tr>
                         <th className="py-2 px-3 font-medium">Object Store</th>
                         <th className="py-2 px-3 font-medium text-right">Incoming</th>
@@ -948,18 +948,18 @@ export function SettingsPage() {
                         <th className="py-2 px-3 font-medium text-right">Conflicts</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    <tbody className="divide-y divide-line">
                       {inspection.perStore.map((row) => (
                         <tr key={row.store}>
-                          <td className="py-1.5 px-3 font-mono text-[11px] text-[#172033] dark:text-slate-200">
+                          <td className="py-1.5 px-3 font-mono text-[11px] text-text">
                             {row.store}
                           </td>
                           <td className="py-1.5 px-3 text-right">{row.incomingCount}</td>
                           <td className="py-1.5 px-3 text-right">{row.existingCount}</td>
-                          <td className="py-1.5 px-3 text-right font-semibold text-emerald-700 dark:text-emerald-400">
+                          <td className="py-1.5 px-3 text-right font-semibold text-success">
                             {row.newCount}
                           </td>
-                          <td className="py-1.5 px-3 text-right text-amber-700 dark:text-amber-400">
+                          <td className="py-1.5 px-3 text-right text-warning">
                             {row.duplicateIdCount + row.materialIdConflictCount}
                           </td>
                         </tr>
@@ -970,7 +970,7 @@ export function SettingsPage() {
               )}
 
               <div className="space-y-2.5">
-                <p className="text-xs font-semibold text-[#172033] dark:text-slate-100">
+                <p className="text-xs font-semibold text-text">
                   Choose Restore Mode
                 </p>
 
@@ -978,8 +978,8 @@ export function SettingsPage() {
                   <label
                     className={`rounded-xl border p-3.5 cursor-pointer transition-colors flex items-start gap-2.5 ${
                       restoreMode === 'safe-merge'
-                        ? 'bg-white dark:bg-[#0F172A] border-[#2563EB] dark:border-[#38BDF8]'
-                        : 'bg-white/60 dark:bg-[#0F172A]/50 border-slate-200 dark:border-slate-800'
+                        ? 'bg-surface border-accent'
+                        : 'bg-surface-2 border-line'
                     }`}
                   >
                     <input
@@ -989,13 +989,13 @@ export function SettingsPage() {
                       data-testid="restore-mode-safe-merge"
                       checked={restoreMode === 'safe-merge'}
                       onChange={() => setRestoreMode('safe-merge')}
-                      className="mt-0.5 accent-[#2563EB]"
+                      className="mt-0.5 accent-accent"
                     />
                     <div className="text-xs">
-                      <p className="font-semibold text-[#172033] dark:text-slate-100">
+                      <p className="font-semibold text-text">
                         Safe Merge (Recommended)
                       </p>
-                      <p className="mt-0.5 text-[#64748B] dark:text-slate-400 leading-relaxed">
+                      <p className="mt-0.5 text-text-muted leading-relaxed">
                         Keeps all existing data intact. Skips duplicate primary keys and transcript materialId conflicts.
                       </p>
                     </div>
@@ -1004,8 +1004,8 @@ export function SettingsPage() {
                   <label
                     className={`rounded-xl border p-3.5 cursor-pointer transition-colors flex items-start gap-2.5 ${
                       restoreMode === 'full-replace'
-                        ? 'bg-red-50/70 dark:bg-red-950/30 border-red-500 dark:border-red-600'
-                        : 'bg-white/60 dark:bg-[#0F172A]/50 border-slate-200 dark:border-slate-800'
+                        ? 'bg-danger-soft border-danger'
+                        : 'bg-surface-2 border-line'
                     }`}
                   >
                     <input
@@ -1015,13 +1015,13 @@ export function SettingsPage() {
                       data-testid="restore-mode-full-replace"
                       checked={restoreMode === 'full-replace'}
                       onChange={() => setRestoreMode('full-replace')}
-                      className="mt-0.5 accent-red-600"
+                      className="mt-0.5 accent-danger"
                     />
                     <div className="text-xs">
-                      <p className="font-semibold text-[#172033] dark:text-slate-100">
+                      <p className="font-semibold text-text">
                         Full Replace (Overwrite)
                       </p>
-                      <p className="mt-0.5 text-[#64748B] dark:text-slate-400 leading-relaxed">
+                      <p className="mt-0.5 text-text-muted leading-relaxed">
                         Replaces all 12 stores with backup contents after saving an automatic pre-restore safety backup.
                       </p>
                     </div>
@@ -1038,7 +1038,7 @@ export function SettingsPage() {
                     setRestoreMode('safe-merge');
                   }}
                   disabled={isRestoringBackup}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium text-[#64748B] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-surface border border-line text-xs font-medium text-text-muted hover:bg-surface-2 whitespace-nowrap shrink-0"
                 >
                   Clear Selection
                 </button>
@@ -1049,7 +1049,7 @@ export function SettingsPage() {
                     data-testid="execute-safe-merge-btn"
                     disabled={isRestoringBackup}
                     onClick={() => void executeRestore('safe-merge')}
-                    className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                    className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong disabled:opacity-60 text-on-accent text-xs font-semibold whitespace-nowrap shrink-0"
                   >
                     {isRestoringBackup ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1064,7 +1064,7 @@ export function SettingsPage() {
                     data-testid="open-full-replace-confirm-btn"
                     disabled={isRestoringBackup}
                     onClick={() => setConfirmAction('full-replace')}
-                    className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                    className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-danger hover:bg-danger/90 disabled:opacity-60 text-white dark:text-base text-xs font-semibold whitespace-nowrap shrink-0"
                   >
                     <ShieldAlert className="w-4 h-4" />
                     <span>Replace All Data...</span>
@@ -1080,14 +1080,14 @@ export function SettingsPage() {
               data-testid="restore-notice"
               className={`rounded-xl p-3.5 border flex items-start gap-2.5 text-xs ${
                 restoreNotice.type === 'success'
-                  ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60 text-emerald-900 dark:text-emerald-200'
-                  : 'bg-red-50/80 dark:bg-red-950/30 border-red-200 dark:border-red-900/60 text-red-900 dark:text-red-200'
+                  ? 'bg-success-soft border-success/40 text-success'
+                  : 'bg-danger-soft border-danger/40 text-danger'
               }`}
             >
               {restoreNotice.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-success" />
               ) : (
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-danger" />
               )}
               <div>
                 <p className="font-semibold">{restoreNotice.title}</p>
@@ -1099,28 +1099,28 @@ export function SettingsPage() {
           {restoreReport && (
             <div
               data-testid="restore-verification-report"
-              className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 text-xs"
+              className="rounded-xl bg-surface-2 border border-line p-4 space-y-3 text-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-[#172033] dark:text-slate-100">
+                <span className="font-semibold text-text">
                   Post-Restore Integrity Report ·{' '}
                   {restoreReport.mode === 'safe-merge' ? 'Safe Merge' : 'Full Replace'}
                 </span>
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                <span className="font-semibold text-success tabular-nums">
                   {restoreReport.verified ? '12 / 12 Stores Verified' : 'Verification Failed'}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div className="rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-slate-800 p-2.5">
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">Audio Blobs Verified</p>
+                <div className="rounded-lg bg-surface border border-line p-2.5">
+                  <p className="text-[11px] text-text-muted">Audio Blobs Verified</p>
                   <p className="mt-0.5 font-bold tabular-nums">
                     {restoreReport.blobChecks.audioFilesValid} /{' '}
                     {restoreReport.blobChecks.audioFilesChecked}
                   </p>
                 </div>
-                <div className="rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-slate-800 p-2.5">
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                <div className="rounded-lg bg-surface border border-line p-2.5">
+                  <p className="text-[11px] text-text-muted">
                     Voice Recordings Verified
                   </p>
                   <p className="mt-0.5 font-bold tabular-nums">
@@ -1128,8 +1128,8 @@ export function SettingsPage() {
                     {restoreReport.blobChecks.speakingRecordingsChecked}
                   </p>
                 </div>
-                <div className="rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200/70 dark:border-slate-800 p-2.5">
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">Verified Binary Size</p>
+                <div className="rounded-lg bg-surface border border-line p-2.5">
+                  <p className="text-[11px] text-text-muted">Verified Binary Size</p>
                   <p className="mt-0.5 font-bold tabular-nums">
                     {formatBytes(restoreReport.blobChecks.totalVerifiedBytes)}
                   </p>
@@ -1137,9 +1137,9 @@ export function SettingsPage() {
               </div>
 
               {restoreReport.safetyBackupFileName && (
-                <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                <p className="text-[11px] text-text-muted">
                   Pre-restore safety backup downloaded:{' '}
-                  <span className="font-mono text-[#172033] dark:text-slate-200">
+                  <span className="font-mono text-text">
                     {restoreReport.safetyBackupFileName}
                   </span>
                 </p>
@@ -1150,14 +1150,14 @@ export function SettingsPage() {
       </section>
 
       {/* Data Management & IndexedDB Storage Info */}
-      <section className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-5">
+      <section className="rounded-2xl bg-surface border border-line p-5 sm:p-6 space-y-5">
         <div className="flex items-center gap-2.5">
-          <Database className="w-5 h-5 text-[#2563EB] dark:text-[#38BDF8]" />
+          <Database className="w-5 h-5 text-accent-strong dark:text-accent" />
           <div>
-            <h2 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+            <h2 className="text-base font-semibold text-text">
               Local Storage &amp; Data Management
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-slate-400">
+            <p className="text-xs text-text-muted">
               IndexedDB local-first storage ready for future Capacitor Android filesystem integration
             </p>
           </div>
@@ -1165,26 +1165,26 @@ export function SettingsPage() {
 
         {stats && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 p-3.5">
-              <p className="text-xs text-[#64748B] dark:text-slate-400">Estimated Usage</p>
+            <div className="rounded-xl bg-surface-2 p-3.5">
+              <p className="text-xs text-text-muted">Estimated Usage</p>
               <p className="mt-1 text-base font-bold tabular-nums">
                 {formatBytes(stats.estimatedUsageBytes)}
               </p>
             </div>
-            <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 p-3.5">
-              <p className="text-xs text-[#64748B] dark:text-slate-400">Imported Audio</p>
+            <div className="rounded-xl bg-surface-2 p-3.5">
+              <p className="text-xs text-text-muted">Imported Audio</p>
               <p className="mt-1 text-base font-bold tabular-nums">
                 {stats.audioFilesCount} ({formatBytes(stats.audioBytesTotal)})
               </p>
             </div>
-            <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 p-3.5">
-              <p className="text-xs text-[#64748B] dark:text-slate-400">Voice Takes</p>
+            <div className="rounded-xl bg-surface-2 p-3.5">
+              <p className="text-xs text-text-muted">Voice Takes</p>
               <p className="mt-1 text-base font-bold tabular-nums">
                 {stats.recordingsCount} ({formatBytes(stats.recordingsBytesTotal)})
               </p>
             </div>
-            <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 p-3.5">
-              <p className="text-xs text-[#64748B] dark:text-slate-400">Vocabulary Saved</p>
+            <div className="rounded-xl bg-surface-2 p-3.5">
+              <p className="text-xs text-text-muted">Vocabulary Saved</p>
               <p className="mt-1 text-base font-bold tabular-nums">
                 {stats.vocabularyCount} words
               </p>
@@ -1196,7 +1196,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => void handleExportBackup()}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong text-on-accent text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4" />
             <span>Export JSON Backup</span>
@@ -1205,7 +1205,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => setConfirmAction('recordings')}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold whitespace-nowrap shrink-0"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-2 hover:bg-line text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <Trash2 className="w-4 h-4" />
             <span>Clear Voice Recordings</span>
@@ -1214,7 +1214,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => setConfirmAction('settings')}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold whitespace-nowrap shrink-0"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-2 hover:bg-line text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Reset Settings</span>
@@ -1223,7 +1223,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => setConfirmAction('all')}
-            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/60 text-xs font-semibold whitespace-nowrap shrink-0"
+            className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-danger-soft text-danger hover:bg-danger/20 text-xs font-semibold whitespace-nowrap shrink-0"
           >
             <Trash2 className="w-4 h-4" />
             <span>Reset All Workspace Data</span>

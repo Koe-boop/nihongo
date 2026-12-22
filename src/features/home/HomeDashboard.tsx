@@ -82,18 +82,18 @@ export function HomeDashboard() {
   return (
     <div className="space-y-8">
       {/* Welcome Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-[#172033] text-white shadow-lg shadow-blue-950/10">
+      <section className="relative overflow-hidden rounded-3xl bg-chrome text-white shadow-lg">
         <img
           src="/src/assets/images/hero_kyoto_study_1797070437312.jpg"
           alt="Japanese study desk overlooking Mount Fuji"
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0F172A]/90 via-[#172033]/75 to-[#1E3A8A]/55" />
+        <div className="absolute inset-0 bg-gradient-to-r from-stone-950/90 via-stone-900/75 to-stone-800/55" />
 
         <div className="relative z-10 p-4 sm:p-8 lg:p-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-6">
           <div className="max-w-2xl space-y-3">
-            <p className="text-xs font-medium text-sky-200 tracking-wide">
+            <p className="text-xs font-medium text-stone-300 tracking-wide">
               {settings.japaneseLevel} · {settings.preferredTranslationLanguage} Support · {progress.streakDays}-Day Streak
             </p>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white text-balance">
@@ -103,8 +103,8 @@ export function HomeDashboard() {
               <p className="font-jp text-base sm:text-lg font-medium text-white/95">
                 {motivation.jp}
               </p>
-              <p className="font-jp text-xs text-sky-200/90">{motivation.hira}</p>
-              <p className="font-mm text-xs sm:text-sm text-slate-200/90 leading-relaxed">
+              <p className="font-jp text-xs text-stone-300/90">{motivation.hira}</p>
+              <p className="font-mm text-xs sm:text-sm text-stone-200/90 leading-relaxed">
                 {motivation.mm}
               </p>
             </div>
@@ -113,7 +113,7 @@ export function HomeDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveTab('listening')}
-                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent text-sm font-semibold shadow-sm transition-colors whitespace-nowrap"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>Start Listening</span>
@@ -140,17 +140,17 @@ export function HomeDashboard() {
               max={100}
               size={64}
               strokeWidth={6}
-              colorClass="stroke-sky-300"
+              colorClass="stroke-accent"
               trackClassName="stroke-white/25"
               labelClassName="text-white"
               label={`${overallTodayPct}%`}
             />
             <div>
-              <p className="text-xs font-medium text-sky-200">Today&apos;s Progress</p>
+              <p className="text-xs font-medium text-stone-300">Today&apos;s Progress</p>
               <p className="text-xl font-bold tabular-nums text-white mt-0.5">
                 {todayListenMinutes}m listened
               </p>
-              <p className="text-xs text-slate-200/90 tabular-nums mt-0.5">
+              <p className="text-xs text-stone-200/90 tabular-nums mt-0.5">
                 {progress.todaySpeakingCount + progress.todayShadowingCount} voice drills ·{' '}
                 {progress.todayVocabularyCount} vocab
               </p>
@@ -167,71 +167,71 @@ export function HomeDashboard() {
         />
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 sm:p-5">
-            <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400">
+          <div className="rounded-2xl bg-surface border border-line p-4 sm:p-5">
+            <div className="flex items-center justify-between text-text-muted">
               <span className="text-xs font-medium">Total Listening</span>
-              <Headphones className="w-4 h-4 text-[#2563EB] dark:text-[#38BDF8]" />
+              <Headphones className="w-4 h-4 text-accent-strong dark:text-accent" />
             </div>
-            <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#172033] dark:text-slate-100">
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-text">
               {formatMinutesLabel(progress.totalListeningSeconds)}
             </p>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
+            <p className="mt-1 text-xs text-text-muted tabular-nums">
               {todayListenMinutes}m today
             </p>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 sm:p-5">
-            <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400">
+          <div className="rounded-2xl bg-surface border border-line p-4 sm:p-5">
+            <div className="flex items-center justify-between text-text-muted">
               <span className="text-xs font-medium">Speaking Drills</span>
-              <Mic className="w-4 h-4 text-[#0EA5E9]" />
+              <Mic className="w-4 h-4 text-accent-strong dark:text-accent" />
             </div>
-            <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#172033] dark:text-slate-100">
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-text">
               {progress.speakingPracticeCount}
             </p>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
+            <p className="mt-1 text-xs text-text-muted tabular-nums">
               {progress.todaySpeakingCount} today
             </p>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 sm:p-5">
-            <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400">
+          <div className="rounded-2xl bg-surface border border-line p-4 sm:p-5">
+            <div className="flex items-center justify-between text-text-muted">
               <span className="text-xs font-medium">Shadowing Runs</span>
-              <Repeat className="w-4 h-4 text-[#8B5CF6]" />
+              <Repeat className="w-4 h-4 text-accent-strong dark:text-accent" />
             </div>
-            <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#172033] dark:text-slate-100">
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-text">
               {progress.shadowingPracticeCount}
             </p>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
+            <p className="mt-1 text-xs text-text-muted tabular-nums">
               {progress.todayShadowingCount} today
             </p>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-4 sm:p-5">
-            <div className="flex items-center justify-between text-[#64748B] dark:text-slate-400">
+          <div className="rounded-2xl bg-surface border border-line p-4 sm:p-5">
+            <div className="flex items-center justify-between text-text-muted">
               <span className="text-xs font-medium">Vocab Learned</span>
-              <BookOpen className="w-4 h-4 text-[#16A34A]" />
+              <BookOpen className="w-4 h-4 text-success" />
             </div>
-            <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#172033] dark:text-slate-100">
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-text">
               {learnedVocabCount}
-              <span className="text-sm font-normal text-[#64748B] dark:text-slate-400">
+              <span className="text-sm font-normal text-text-muted">
                 {' '}
                 / {vocabulary.length}
               </span>
             </p>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400 tabular-nums">
+            <p className="mt-1 text-xs text-text-muted tabular-nums">
               {progress.todayVocabularyCount} reviewed today
             </p>
           </div>
 
-          <div className="col-span-2 sm:col-span-1 rounded-2xl bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] text-white p-4 sm:p-5 shadow-sm shadow-blue-600/15">
-            <div className="flex items-center justify-between text-sky-100">
+          <div className="col-span-2 sm:col-span-1 rounded-2xl bg-gradient-to-br from-accent to-accent-strong text-on-accent p-4 sm:p-5 shadow-sm">
+            <div className="flex items-center justify-between text-on-accent/80">
               <span className="text-xs font-medium">Daily Streak</span>
-              <Flame className="w-4 h-4 text-white" />
+              <Flame className="w-4 h-4 text-on-accent" />
             </div>
             <p className="mt-2.5 text-2xl font-bold tabular-nums">
               {progress.streakDays} {progress.streakDays === 1 ? 'Day' : 'Days'}
             </p>
-            <p className="mt-1 text-xs text-sky-100">Keep consistency alive</p>
+            <p className="mt-1 text-xs text-on-accent/80">Keep consistency alive</p>
           </div>
         </div>
       </section>
@@ -250,14 +250,14 @@ export function HomeDashboard() {
               title: 'Listening Studio',
               desc: 'Audio import, speed control & multi-script transcripts',
               icon: Headphones,
-              accent: 'bg-[#2563EB]/10 text-[#2563EB] dark:bg-[#3B82F6]/15 dark:text-[#60A5FA]',
+              accent: 'bg-accent/10 text-accent-strong dark:text-accent',
               onClick: () => setActiveTab('listening'),
             },
             {
               title: 'Speaking Studio',
               desc: 'Record voice, compare phrasing & speech check',
               icon: Mic,
-              accent: 'bg-[#0EA5E9]/10 text-[#0EA5E9] dark:bg-[#0EA5E9]/15 dark:text-[#38BDF8]',
+              accent: 'bg-accent/10 text-accent-strong dark:text-accent',
               onClick: () => {
                 setPracticeMode('speaking');
                 setActiveTab('practice');
@@ -267,7 +267,7 @@ export function HomeDashboard() {
               title: 'Shadowing Studio',
               desc: 'Sentence loop, speed shift & voice comparison',
               icon: Repeat,
-              accent: 'bg-[#8B5CF6]/10 text-[#8B5CF6] dark:bg-[#8B5CF6]/15 dark:text-[#A78BFA]',
+              accent: 'bg-accent/10 text-accent-strong dark:text-accent',
               onClick: () => {
                 setShadowingMaterialSelected(false);
                 setPracticeMode('shadowing');
@@ -278,21 +278,21 @@ export function HomeDashboard() {
               title: 'Vocabulary Studio',
               desc: 'JLPT filters, Burmese meanings & flashcards',
               icon: BookOpen,
-              accent: 'bg-[#16A34A]/10 text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-400',
+              accent: 'bg-success-soft text-success',
               onClick: () => setActiveTab('vocabulary'),
             },
             {
               title: 'Subtitle Studio',
               desc: 'Offline 3-layer SRT/VTT merge, Kuromoji Hiragana & Burmese sync',
               icon: Captions,
-              accent: 'bg-[#0EA5E9]/10 text-[#0EA5E9] dark:bg-[#38BDF8]/15 dark:text-[#38BDF8]',
+              accent: 'bg-accent/10 text-accent-strong dark:text-accent',
               onClick: () => setActiveTab('subtitles'),
             },
             {
               title: 'Live AI Kaiwa',
               desc: 'Real-time Japanese voice conversation with AI Sensei',
               icon: MessageSquare,
-              accent: 'bg-[#2563EB]/10 text-[#2563EB] dark:bg-[#3B82F6]/15 dark:text-[#60A5FA]',
+              accent: 'bg-accent/10 text-accent-strong dark:text-accent',
               onClick: () => setActiveTab('kaiwa'),
             },
           ].map((studio) => {
@@ -302,7 +302,7 @@ export function HomeDashboard() {
                 key={studio.title}
                 type="button"
                 onClick={studio.onClick}
-                className="group text-left rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 hover:border-[#2563EB]/50 dark:hover:border-[#38BDF8]/50 transition-all duration-150 flex flex-col justify-between min-h-[144px]"
+                className="group text-left rounded-2xl bg-surface border-line p-5 hover:border-accent/50 transition-all duration-150 flex flex-col justify-between min-h-[144px]"
               >
                 <div>
                   <div
@@ -310,14 +310,14 @@ export function HomeDashboard() {
                   >
                     <Icon className="w-5 h-5" />
                   </div>
-                  <h3 className="mt-4 text-sm font-semibold text-[#172033] dark:text-slate-100">
+                  <h3 className="mt-4 text-sm font-semibold text-text">
                     {studio.title}
                   </h3>
-                  <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400 leading-relaxed">
+                  <p className="mt-1 text-xs text-text-muted leading-relaxed">
                     {studio.desc}
                   </p>
                 </div>
-                <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] dark:text-[#38BDF8] group-hover:translate-x-0.5 transition-transform">
+                <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-accent-strong dark:text-accent group-hover:translate-x-0.5 transition-transform">
                   <span>Open studio</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </span>
@@ -338,29 +338,29 @@ export function HomeDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveTab('listening')}
-                className="text-xs font-semibold text-[#2563EB] dark:text-[#38BDF8] hover:underline whitespace-nowrap"
+                className="text-xs font-semibold text-accent-strong dark:text-accent hover:underline whitespace-nowrap"
               >
                 Import or view all
               </button>
             }
           />
 
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+          <div className="rounded-2xl bg-surface border-line divide-y divide-line overflow-hidden">
             {recentMaterials.length === 0 ? (
-              <div className="p-6 text-center text-sm text-[#64748B] dark:text-slate-400">
+              <div className="p-6 text-center text-sm text-text-muted">
                 No study materials yet. Open Listening Studio to upload audio or add a link.
               </div>
             ) : (
               recentMaterials.map((mat) => (
                 <div
                   key={mat.id}
-                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#F5F8FF]/60 dark:hover:bg-slate-800/40 transition-colors"
+                  className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-surface-2 transition-colors"
                 >
                   <div className="min-w-0 space-y-1">
-                    <h3 className="text-sm font-semibold text-[#172033] dark:text-slate-100 truncate">
+                    <h3 className="text-sm font-semibold text-text truncate">
                       {mat.title}
                     </h3>
-                    <p className="text-xs text-[#64748B] dark:text-slate-400 truncate">
+                    <p className="text-xs text-text-muted truncate">
                       {mat.sourceLabel} · JLPT {mat.level}
                       {mat.isSample ? ' · Sample Preview' : ' · Your Library'}
                     </p>
@@ -370,14 +370,14 @@ export function HomeDashboard() {
                     <button
                       type="button"
                       onClick={() => openMaterialInStudio(mat.id, 'listening')}
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#2563EB]/10 hover:bg-[#2563EB]/15 dark:bg-[#3B82F6]/15 dark:hover:bg-[#3B82F6]/25 text-[#2563EB] dark:text-[#60A5FA] text-xs font-semibold transition-colors whitespace-nowrap"
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-accent/10 hover:bg-accent/15 text-accent-strong dark:text-accent text-xs font-semibold transition-colors whitespace-nowrap"
                     >
                       Listen
                     </button>
                     <button
                       type="button"
                       onClick={() => openMaterialInStudio(mat.id, 'shadowing')}
-                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#172033] dark:text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap"
+                      className="min-h-[40px] px-3.5 py-2 rounded-xl bg-surface-2 hover:bg-line text-text text-xs font-semibold transition-colors whitespace-nowrap"
                     >
                       Shadow
                     </button>
@@ -401,7 +401,7 @@ export function HomeDashboard() {
                   setGoalDraft(settings.dailyGoals);
                   setEditingGoals(true);
                 }}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-200/90 dark:border-slate-800 text-xs font-medium text-[#172033] dark:text-slate-200 hover:border-[#2563EB]/50 transition-colors whitespace-nowrap"
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border-line text-xs font-medium text-text hover:border-accent/50 transition-colors whitespace-nowrap"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span>Customize</span>
@@ -409,49 +409,49 @@ export function HomeDashboard() {
             }
           />
 
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 space-y-4">
+          <div className="rounded-2xl bg-surface border-line p-5 space-y-4">
             {[
               {
                 label: 'Listening Goal',
                 current: todayListenMinutes,
                 target: settings.dailyGoals.listeningMinutes,
                 unit: 'min',
-                barClass: 'bg-[#2563EB]',
+                barClass: 'bg-accent',
               },
               {
                 label: 'Speaking Goal',
                 current: progress.todaySpeakingCount,
                 target: settings.dailyGoals.speakingCount,
                 unit: 'drills',
-                barClass: 'bg-[#0EA5E9]',
+                barClass: 'bg-accent',
               },
               {
                 label: 'Shadowing Goal',
                 current: progress.todayShadowingCount,
                 target: settings.dailyGoals.shadowingCount,
                 unit: 'loops',
-                barClass: 'bg-[#8B5CF6]',
+                barClass: 'bg-accent',
               },
               {
                 label: 'Vocabulary Goal',
                 current: progress.todayVocabularyCount,
                 target: settings.dailyGoals.vocabularyCount,
                 unit: 'words',
-                barClass: 'bg-[#16A34A]',
+                barClass: 'bg-success',
               },
             ].map((goal) => {
               const pct = Math.min(100, Math.round((goal.current / Math.max(1, goal.target)) * 100));
               return (
                 <div key={goal.label} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#172033] dark:text-slate-200">
+                    <span className="font-medium text-text">
                       {goal.label}
                     </span>
-                    <span className="font-mono-tabular text-[#64748B] dark:text-slate-400">
+                    <span className="font-mono-tabular text-text-muted">
                       {goal.current} / {goal.target} {goal.unit}
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-2 rounded-full bg-surface-2 overflow-hidden">
                     <div
                       className={`h-full rounded-full ${goal.barClass} transition-all duration-300`}
                       style={{ width: `${pct}%` }}
@@ -467,23 +467,23 @@ export function HomeDashboard() {
       {/* Customize Daily Goals Modal */}
       {editingGoals && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#080E1E]/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-chrome/50 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
         >
           <form
             onSubmit={handleSaveGoals}
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md rounded-2xl bg-surface border-line p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+              <h3 className="text-base font-semibold text-text">
                 Customize Daily Goals
               </h3>
               <button
                 type="button"
                 onClick={() => setEditingGoals(false)}
                 aria-label="Close modal"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-text-muted hover:text-text"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -491,7 +491,7 @@ export function HomeDashboard() {
 
             <div className="grid grid-cols-2 gap-4">
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   Listening (minutes)
                 </span>
                 <input
@@ -502,12 +502,12 @@ export function HomeDashboard() {
                   onChange={(e) =>
                     setGoalDraft({ ...goalDraft, listeningMinutes: Number(e.target.value) })
                   }
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border-line text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-accent"
                 />
               </label>
 
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   Speaking (drills)
                 </span>
                 <input
@@ -518,12 +518,12 @@ export function HomeDashboard() {
                   onChange={(e) =>
                     setGoalDraft({ ...goalDraft, speakingCount: Number(e.target.value) })
                   }
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border-line text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-accent"
                 />
               </label>
 
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   Shadowing (loops)
                 </span>
                 <input
@@ -534,12 +534,12 @@ export function HomeDashboard() {
                   onChange={(e) =>
                     setGoalDraft({ ...goalDraft, shadowingCount: Number(e.target.value) })
                   }
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border-line text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-accent"
                 />
               </label>
 
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                <span className="text-xs font-medium text-text-muted">
                   Vocabulary (words)
                 </span>
                 <input
@@ -550,7 +550,7 @@ export function HomeDashboard() {
                   onChange={(e) =>
                     setGoalDraft({ ...goalDraft, vocabularyCount: Number(e.target.value) })
                   }
-                  className="w-full h-11 px-3 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full h-11 px-3 rounded-xl bg-surface-2 border-line text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-accent"
                 />
               </label>
             </div>
@@ -559,13 +559,13 @@ export function HomeDashboard() {
               <button
                 type="button"
                 onClick={() => setEditingGoals(false)}
-                className="min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 text-[#172033] dark:text-slate-200"
+                className="min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium bg-surface-2 text-text"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white"
+                className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent"
               >
                 Save Goals
               </button>

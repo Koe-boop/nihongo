@@ -14,9 +14,9 @@ export function ProgressRing({
   max,
   size = 52,
   strokeWidth = 5,
-  colorClass = 'stroke-[#2563EB] dark:stroke-[#38BDF8]',
-  trackClassName = 'stroke-slate-200/80 dark:stroke-slate-800',
-  labelClassName = 'text-[#172033] dark:text-slate-100',
+  colorClass = 'stroke-accent',
+  trackClassName = 'stroke-line',
+  labelClassName = 'text-text',
   label,
 }: ProgressRingProps) {
   const safeMax = Math.max(1, max);

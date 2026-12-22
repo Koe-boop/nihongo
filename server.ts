@@ -71,6 +71,16 @@ import {
   handleVideoTranscribeJob,
   startTempStorageCleanupScheduler,
 } from "./server/videoPipeline.ts";
+import {
+  YoutubeSubtitleError,
+  YoutubeSubtitleService,
+} from "./server/youtubeSubtitleService.ts";
+import { SubtitleTranslationService } from "./server/subtitleTranslationService.ts";
+import { createSubtitleTranslationRouter } from "./server/subtitleTranslationRoutes.ts";
+import {
+  fetchSafeYouTubeOEmbedTitle,
+  YouTubeMetadataError,
+} from "./server/youtubeMetadataService.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -242,25 +252,6 @@ function parseCanonicalYouTubeUrl(
       videoId,
       canonicalUrl: `https://www.youtube.com/watch?v=${videoId}`,
     };
-  } catch {
-    return null;
-  }
-}
-
-async function fetchSafeYouTubeOEmbedTitle(
-  canonicalUrl: string,
-): Promise<string | null> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
-    const resp = await fetch(oembedUrl, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!resp.ok) return null;
-    const data = (await resp.json()) as { title?: unknown };
-    return typeof data.title === "string" && data.title.trim()
-      ? data.title.trim()
-      : null;
   } catch {
     return null;
   }
@@ -1604,13 +1595,143 @@ async function startServer() {
       res.status(400).json({ error: "Invalid YouTube URL." });
       return;
     }
-    const title = await fetchSafeYouTubeOEmbedTitle(yt.canonicalUrl);
-    res.json({
-      videoId: yt.videoId,
-      canonicalUrl: yt.canonicalUrl,
-      title,
-    });
+    try {
+      const title = await fetchSafeYouTubeOEmbedTitle(yt.canonicalUrl);
+      res.json({
+        videoId: yt.videoId,
+        canonicalUrl: yt.canonicalUrl,
+        title,
+      });
+    } catch (error) {
+      if (error instanceof YouTubeMetadataError) {
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      res.status(502).json({
+        error: "Unable to retrieve YouTube metadata.",
+        code: "YOUTUBE_METADATA_ERROR",
+      });
+    }
   });
+
+  const youtubeSubtitleService = new YoutubeSubtitleService({
+    executablePath: process.env.YT_DLP_PATH,
+    timeoutMs: process.env.YT_DLP_TIMEOUT,
+    maxConcurrent: process.env.YT_DLP_MAX_CONCURRENT,
+    tempDir: process.env.YT_DLP_TEMP_DIR,
+    forbiddenTempDirs: [
+      path.join(runtimeConfig.mediaTempDir, "nihongo_studio_media"),
+      path.join(runtimeConfig.mediaTempDir, "nihongo_studio_jobs"),
+    ],
+  });
+  app.post(
+    "/api/listening-studio/youtube/subtitles",
+    express.json({ limit: "4kb" }),
+    async (req, res) => {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      const onResponseClose = () => {
+        if (!res.writableEnded) abort();
+      };
+      req.once("aborted", abort);
+      res.once("close", onResponseClose);
+      try {
+        const result = await youtubeSubtitleService.extract(
+          {
+            url: req.body?.url,
+            captionType: req.body?.captionType,
+            language: req.body?.language,
+            languages: req.body?.languages,
+          },
+          controller.signal,
+        );
+        if (!res.writableEnded) res.json(result);
+      } catch (error) {
+        if (controller.signal.aborted) {
+          if (!res.writableEnded) res.end();
+          return;
+        }
+        if (error instanceof YoutubeSubtitleError) {
+          if (error.retryAfterSeconds) {
+            res.setHeader("Retry-After", String(error.retryAfterSeconds));
+          }
+          res.status(error.status).json({
+            error: error.message,
+            code: error.code,
+            ...(error.details ? { details: error.details } : {}),
+          });
+          return;
+        }
+        res.status(500).json({ error: "Unable to extract subtitles.", code: "INTERNAL_ERROR" });
+      } finally {
+        req.off("aborted", abort);
+        res.off("close", onResponseClose);
+      }
+    },
+  );
+
+  const subtitleTranslationModel = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
+  const subtitleTranslationApiVersion = "v1";
+  let subtitleTranslationSdkVersion: string | undefined;
+  try {
+    const sdkPackage = JSON.parse(
+      fs.readFileSync(
+        path.join(__dirname, "node_modules", "@google", "genai", "package.json"),
+        "utf8",
+      ),
+    ) as { version?: unknown };
+    if (typeof sdkPackage.version === "string" && /^[\d.]+$/.test(sdkPackage.version)) {
+      subtitleTranslationSdkVersion = sdkPackage.version;
+    }
+  } catch {
+    // SDK metadata is optional in bundled deployments.
+  }
+  console.error(`[subtitle-translation-config] ${JSON.stringify({
+    model: subtitleTranslationModel.replace(/[^A-Za-z0-9_.:/-]/g, "_").slice(0, 128),
+    apiVersion: subtitleTranslationApiVersion,
+    sdkVersion: subtitleTranslationSdkVersion,
+  })}`);
+
+  const subtitleTranslationService = new SubtitleTranslationService({
+    ai,
+    model: subtitleTranslationModel,
+    hasApiKey: () => Boolean(process.env.GEMINI_API_KEY?.trim()),
+    onDiagnostic: (event) => {
+      const {
+        stage,
+        code,
+        elapsedMs,
+        overallElapsedMs,
+        attempt,
+        attemptElapsedMs,
+        remainingMs,
+        providerStatus,
+        providerErrorName,
+        providerErrorCode,
+        category,
+        causeCategory,
+      } = event;
+      console.error(`[subtitle-translation] ${JSON.stringify({
+        stage,
+        code,
+        elapsedMs,
+        overallElapsedMs,
+        attempt,
+        attemptElapsedMs,
+        remainingMs,
+        providerStatus,
+        providerErrorName,
+        providerErrorCode,
+        category,
+        causeCategory,
+      })}`);
+    },
+  });
+  app.use(
+    createSubtitleTranslationRouter({
+      service: subtitleTranslationService,
+    }),
+  );
 
   // Enrich uploaded SRT/VTT/TXT Japanese sentences with Hiragana, Romaji, and Burmese
   app.post(

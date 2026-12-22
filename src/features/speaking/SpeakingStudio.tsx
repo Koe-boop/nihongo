@@ -294,13 +294,13 @@ export function SpeakingStudio() {
   return (
     <div className="space-y-6">
       {/* Target Sentence Card */}
-      <section className="rounded-3xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-4">
+      <section className="rounded-3xl bg-surface border border-line p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+            <h2 className="text-base font-semibold text-text">
               Target Japanese Sentence
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-slate-400">
+            <p className="text-xs text-text-muted">
               Select a phrase from your study materials or write your own prompt.
             </p>
           </div>
@@ -311,8 +311,8 @@ export function SpeakingStudio() {
               onClick={() => setUseCustom(false)}
               className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                 !useCustom
-                  ? 'bg-[#2563EB] text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-[#64748B] dark:text-slate-300'
+                  ? 'bg-accent text-on-accent'
+                  : 'bg-surface-2 text-text-muted'
               }`}
             >
               From Lessons
@@ -322,8 +322,8 @@ export function SpeakingStudio() {
               onClick={() => setUseCustom(true)}
               className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                 useCustom
-                  ? 'bg-[#2563EB] text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-[#64748B] dark:text-slate-300'
+                  ? 'bg-accent text-on-accent'
+                  : 'bg-surface-2 text-text-muted'
               }`}
             >
               Custom Phrase
@@ -337,7 +337,7 @@ export function SpeakingStudio() {
             value={customSentence}
             onChange={(e) => setCustomSentence(e.target.value)}
             placeholder="Enter Japanese sentence to practice..."
-            className="w-full h-12 px-4 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-jp text-base focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+            className="w-full h-12 px-4 rounded-xl bg-surface-2 border border-line font-jp text-base focus:outline-none focus:ring-2 focus:ring-accent"
           />
         ) : (
           <div className="space-y-3">
@@ -345,7 +345,7 @@ export function SpeakingStudio() {
               aria-label="Select practice sentence"
               value={selectedIdx}
               onChange={(e) => setSelectedIdx(Number(e.target.value))}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#F5F8FF] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-jp focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              className="w-full h-11 px-3.5 rounded-xl bg-surface-2 border border-line text-sm font-jp focus:outline-none focus:ring-2 focus:ring-accent"
             >
               {allSentences.map((s, idx) => (
                 <option key={s.id} value={idx}>
@@ -355,17 +355,17 @@ export function SpeakingStudio() {
             </select>
 
             {activePrompt && (
-              <div className="rounded-2xl bg-[#F5F8FF] dark:bg-slate-900/70 p-4 sm:p-5 space-y-1.5">
-                <p className="font-jp text-lg sm:text-xl font-bold text-[#172033] dark:text-slate-100">
+              <div className="rounded-2xl bg-surface-2 p-4 sm:p-5 space-y-1.5">
+                <p className="font-jp text-lg sm:text-xl font-bold text-text">
                   {activePrompt.japanese}
                 </p>
-                <p className="font-jp text-xs sm:text-sm text-[#2563EB] dark:text-[#38BDF8]">
+                <p className="font-jp text-xs sm:text-sm text-accent-strong dark:text-accent">
                   {activePrompt.hiragana}
                 </p>
-                <p className="text-xs text-[#64748B] dark:text-slate-400">
+                <p className="text-xs text-text-muted">
                   {activePrompt.romaji}
                 </p>
-                <p className="font-mm text-sm text-[#172033]/90 dark:text-slate-300 pt-1">
+                <p className="font-mm text-sm text-text-muted pt-1">
                   {activePrompt.burmese}
                 </p>
               </div>
@@ -378,7 +378,7 @@ export function SpeakingStudio() {
             <button
               type="button"
               onClick={() => speakJapaneseText(targetJapanese, 0.95)}
-              className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB]/10 dark:bg-[#3B82F6]/15 hover:bg-[#2563EB]/20 text-[#2563EB] dark:text-[#60A5FA] text-xs font-semibold transition-colors"
+              className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent/10 hover:bg-accent/20 text-accent-strong dark:text-accent text-xs font-semibold transition-colors"
             >
               <Volume2 className="w-4 h-4" />
               <span>Hear Reference Voice</span>
@@ -390,12 +390,12 @@ export function SpeakingStudio() {
       {/* Recorder & Comparison Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Microphone Studio */}
-        <section className="lg:col-span-12 rounded-3xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-6 flex flex-col items-center text-center space-y-5">
+        <section className="lg:col-span-12 rounded-3xl bg-surface border border-line p-6 flex flex-col items-center text-center space-y-5">
           <div className="space-y-1">
-            <h3 className="text-base font-semibold text-[#172033] dark:text-slate-100">
+            <h3 className="text-base font-semibold text-text">
               Voice Recorder
             </h3>
-            <p className="text-xs text-[#64748B] dark:text-slate-400">
+            <p className="text-xs text-text-muted">
               {isRecording ? 'Recording in progress...' : 'Tap the microphone to record your pronunciation'}
             </p>
           </div>
@@ -407,31 +407,31 @@ export function SpeakingStudio() {
             aria-label={isRecording ? 'Stop Recording' : 'Start Recording'}
             className={`w-24 h-24 rounded-full flex items-center justify-center shadow-lg transition-transform active:scale-95 ${
               isRecording
-                ? 'bg-red-600 hover:bg-red-700 text-white shadow-red-600/25'
-                : 'bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] hover:brightness-105 text-white shadow-blue-600/25'
+                ? 'bg-danger hover:bg-danger/90 text-white dark:text-base shadow-danger/25'
+                : 'bg-gradient-to-br from-accent to-accent-strong hover:brightness-105 text-on-accent shadow-accent/25'
             } disabled:opacity-40`}
           >
             {isRecording ? <Square className="w-8 h-8 fill-current" /> : <Mic className="w-9 h-9" />}
           </button>
 
           <div className="space-y-1">
-            <p className="text-2xl font-bold font-mono-tabular text-[#172033] dark:text-slate-100">
+            <p className="text-2xl font-bold font-mono-tabular text-text">
               {formatTime(recordingSeconds)}
             </p>
-            <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <p className="text-xs font-medium text-text-muted">
               {isRecording ? 'Tap square button to stop' : 'Ready to record'}
             </p>
           </div>
 
           {recordingError && (
-            <div className="w-full rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-3 text-xs text-red-700 dark:text-red-300 flex items-start gap-2 text-left">
+            <div className="w-full rounded-xl bg-danger-soft border border-danger/40 p-3 text-xs text-danger flex items-start gap-2 text-left">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{recordingError}</span>
             </div>
           )}
 
           {recordedUrl && (
-            <div className="w-full pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+            <div className="w-full pt-3 border-t border-line space-y-3">
               <audio
                 ref={playbackAudioRef}
                 src={recordedUrl}
@@ -441,7 +441,7 @@ export function SpeakingStudio() {
                 <button
                   type="button"
                   onClick={togglePlayback}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#2563EB] text-white text-sm font-semibold"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-accent text-on-accent text-sm font-semibold"
                 >
                   {isPlayingBack ? (
                     <>
@@ -459,7 +459,7 @@ export function SpeakingStudio() {
                 <button
                   type="button"
                   onClick={handleSaveCurrentRecording}
-                  className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-medium text-[#172033] dark:text-slate-200"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface-2 hover:bg-line text-sm font-medium text-text"
                 >
                   <Save className="w-4 h-4" />
                   <span>Save</span>
@@ -470,49 +470,49 @@ export function SpeakingStudio() {
         </section>
 
         {false && (
-        <section className="lg:col-span-7 rounded-3xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 sm:p-6 space-y-5">
+        <section className="lg:col-span-7 rounded-3xl bg-surface border border-line p-5 sm:p-6 space-y-5">
           <SectionHeader
             title="Comparison & Feedback Workspace"
             subtitle="Side-by-side phrasing review without fabricated accuracy scores"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="rounded-2xl bg-[#F5F8FF] dark:bg-slate-900/70 p-4 space-y-1.5">
-              <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <div className="rounded-2xl bg-surface-2 p-4 space-y-1.5">
+              <p className="text-xs font-medium text-text-muted">
                 Original Sentence
               </p>
-              <p className="font-jp text-base font-semibold text-[#172033] dark:text-slate-100">
+              <p className="font-jp text-base font-semibold text-text">
                 {targetJapanese}
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#F5F8FF] dark:bg-slate-900/70 p-4 space-y-1.5">
-              <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+            <div className="rounded-2xl bg-surface-2 p-4 space-y-1.5">
+              <p className="text-xs font-medium text-text-muted">
                 My Speech Recognition
               </p>
               {!speechSupported ? (
-                <p className="text-xs text-[#64748B] dark:text-slate-400 leading-relaxed">
+                <p className="text-xs text-text-muted leading-relaxed">
                   Browser Speech Recognition is unavailable in this browser. Your audio recording still plays back cleanly for self-review.
                 </p>
               ) : recognizedText ? (
-                <p className="font-jp text-base font-semibold text-[#2563EB] dark:text-[#38BDF8]">
+                <p className="font-jp text-base font-semibold text-accent-strong dark:text-accent">
                   {recognizedText}
                 </p>
               ) : (
-                <p className="text-xs text-[#64748B] dark:text-slate-400">
+                <p className="text-xs text-text-muted">
                   Start recording and speak in Japanese to capture browser speech recognition text.
                 </p>
               )}
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 space-y-4">
+          <div className="rounded-2xl border border-line p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h4 className="text-sm font-semibold text-[#172033] dark:text-slate-100">
+                <h4 className="text-sm font-semibold text-text">
                   AI Pronunciation &amp; Grammar Analysis
                 </h4>
-                <p className="text-xs text-[#64748B] dark:text-slate-400">
+                <p className="text-xs text-text-muted">
                   Server-side Japanese audio evaluation with Burmese coaching notes
                 </p>
               </div>
@@ -521,7 +521,7 @@ export function SpeakingStudio() {
                 type="button"
                 disabled={!recordedBlob || isEvaluating || isRecording}
                 onClick={() => void handleAnalyzePronunciation()}
-                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] disabled:opacity-50 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent hover:bg-accent-strong disabled:opacity-50 text-on-accent text-xs font-semibold transition-colors whitespace-nowrap"
               >
                 {isEvaluating ? (
                   <>
@@ -538,7 +538,7 @@ export function SpeakingStudio() {
             </div>
 
             {evaluationError && (
-              <div className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 p-3 text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
+              <div className="rounded-xl bg-danger-soft border border-danger/40 p-3 text-xs text-danger flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{evaluationError}</span>
               </div>
@@ -546,16 +546,16 @@ export function SpeakingStudio() {
 
             {aiEvaluation && (
               <div className="space-y-3">
-                <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/70 p-3.5 flex flex-wrap items-start justify-between gap-3">
+                <div className="rounded-xl bg-surface-2 p-3.5 flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
-                    <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                    <p className="text-xs font-medium text-text-muted">
                       What Gemini Heard
                     </p>
-                    <p className="font-jp text-sm sm:text-base font-semibold text-[#172033] dark:text-slate-100">
+                    <p className="font-jp text-sm sm:text-base font-semibold text-text">
                       {aiEvaluation!.heardJapanese || '—'}
                     </p>
                     {aiEvaluation!.heardHiragana && (
-                      <p className="font-jp text-xs text-[#2563EB] dark:text-[#38BDF8]">
+                      <p className="font-jp text-xs text-accent-strong dark:text-accent">
                         {aiEvaluation!.heardHiragana}
                       </p>
                     )}
@@ -564,19 +564,19 @@ export function SpeakingStudio() {
                     <CheckCircle2
                       className={`w-4 h-4 ${
                         aiEvaluation!.matchLevel === 'accurate'
-                          ? 'text-[#16A34A]'
+                          ? 'text-success'
                           : aiEvaluation!.matchLevel === 'close'
-                            ? 'text-[#0EA5E9]'
-                            : 'text-amber-500'
+                            ? 'text-accent-strong'
+                            : 'text-warning'
                       }`}
                     />
                     <span
                       className={
                         aiEvaluation!.matchLevel === 'accurate'
-                          ? 'text-[#16A34A] dark:text-emerald-400'
+                          ? 'text-success'
                           : aiEvaluation!.matchLevel === 'close'
-                            ? 'text-[#0284C7] dark:text-[#38BDF8]'
-                            : 'text-amber-700 dark:text-amber-300'
+                            ? 'text-accent-strong dark:text-accent'
+                            : 'text-warning'
                       }
                     >
                       {aiEvaluation!.matchLevel === 'accurate'
@@ -589,33 +589,33 @@ export function SpeakingStudio() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/60 p-3.5 space-y-1">
-                    <p className="font-semibold text-[#172033] dark:text-slate-200">
+                  <div className="rounded-xl bg-surface-2 p-3.5 space-y-1">
+                    <p className="font-semibold text-text">
                       Pronunciation &amp; Rhythm
                     </p>
-                    <p className="text-[#172033]/85 dark:text-slate-300 leading-relaxed">
+                    <p className="text-text-muted leading-relaxed">
                       {aiEvaluation!.pronunciationFeedback}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/60 p-3.5 space-y-1">
-                    <p className="font-semibold text-[#172033] dark:text-slate-200">
+                  <div className="rounded-xl bg-surface-2 p-3.5 space-y-1">
+                    <p className="font-semibold text-text">
                       Grammar &amp; Register
                     </p>
-                    <p className="text-[#172033]/85 dark:text-slate-300 leading-relaxed">
+                    <p className="text-text-muted leading-relaxed">
                       {aiEvaluation!.grammarFeedback}
                     </p>
                   </div>
                 </div>
 
                 {(aiEvaluation!.naturalSuggestion || aiEvaluation!.burmeseExplanation) && (
-                  <div className="rounded-xl bg-[#F5F8FF] dark:bg-slate-900/60 p-3.5 space-y-2 text-xs">
+                  <div className="rounded-xl bg-surface-2 p-3.5 space-y-2 text-xs">
                     {aiEvaluation!.naturalSuggestion && (
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <span className="font-semibold text-[#172033] dark:text-slate-200">
+                          <span className="font-semibold text-text">
                             Natural Expression:{' '}
                           </span>
-                          <span className="font-jp font-semibold text-[#2563EB] dark:text-[#38BDF8]">
+                          <span className="font-jp font-semibold text-accent-strong dark:text-accent">
                             {aiEvaluation!.naturalSuggestion}
                           </span>
                         </div>
@@ -623,7 +623,7 @@ export function SpeakingStudio() {
                           <button
                             type="button"
                             onClick={() => speakJapaneseText(aiEvaluation!.naturalSuggestion, 0.9)}
-                            className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[#2563EB] dark:text-[#38BDF8] font-medium whitespace-nowrap"
+                            className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface border border-line text-accent-strong dark:text-accent font-medium whitespace-nowrap"
                           >
                             <Volume2 className="w-3.5 h-3.5" />
                             <span>Listen</span>
@@ -632,7 +632,7 @@ export function SpeakingStudio() {
                       </div>
                     )}
                     {aiEvaluation!.burmeseExplanation && (
-                      <p className="font-mm text-xs sm:text-sm text-[#172033]/90 dark:text-slate-200 leading-relaxed">
+                      <p className="font-mm text-xs sm:text-sm text-text-muted leading-relaxed">
                         {aiEvaluation!.burmeseExplanation}
                       </p>
                     )}
@@ -653,21 +653,21 @@ export function SpeakingStudio() {
         />
 
         {speakingRecordings.length === 0 ? (
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 p-5 text-sm text-[#64748B] dark:text-slate-400">
+          <div className="rounded-2xl bg-surface border border-line p-5 text-sm text-text-muted">
             No saved speaking takes yet. Record a sentence and click Save to keep it here.
           </div>
         ) : (
-          <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200/80 dark:border-slate-800/90 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+          <div className="rounded-2xl bg-surface border border-line divide-y divide-line overflow-hidden">
             {speakingRecordings.map((rec) => (
               <div
                 key={rec.id}
                 className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="min-w-0 space-y-1">
-                  <p className="font-jp text-sm font-semibold text-[#172033] dark:text-slate-100 truncate">
+                  <p className="font-jp text-sm font-semibold text-text truncate">
                     {rec.targetJapanese}
                   </p>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400">
+                  <p className="text-xs text-text-muted">
                     {formatTime(rec.durationSeconds)} · {new Date(rec.createdAt).toLocaleString()}
                     {rec.recognizedTranscript ? ` · Recognized: ${rec.recognizedTranscript}` : ''}
                   </p>
@@ -681,7 +681,7 @@ export function SpeakingStudio() {
                     type="button"
                     onClick={() => setRecordingToDelete(rec)}
                     aria-label="Delete recording"
-                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-text-muted hover:text-danger hover:bg-danger-soft"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
