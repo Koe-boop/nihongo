@@ -153,6 +153,32 @@ function classifyYtDlpFailure(stderr: string): YoutubeSubtitleError {
   return extractionFailed();
 }
 
+const YOUTUBE_DIAGNOSTIC_STDERR_MAX_CHARS = 2_000;
+
+function sanitizeYtDlpStderr(stderr: string, cookiesFile: string | null): string {
+  let sanitized = stderr;
+  if (cookiesFile) {
+    sanitized = sanitized.split(cookiesFile).join("[REDACTED_COOKIES_FILE]");
+  }
+  sanitized = sanitized
+    .replace(/postgres(ql)?:\/\/\S+/gi, "[REDACTED_DATABASE_URL]")
+    .replace(/https?:\/\/\S+/gi, "[REDACTED_URL]")
+    .replace(/[A-Za-z]:.users.[^\s]+/gi, "[REDACTED_PATH]")
+    .replace(/.\/home.\/[^\s]+/g, "[REDACTED_PATH]")
+    .replace(/.\/tmp.\/[^\s]+/g, "[REDACTED_PATH]")
+    .replace(/(authorization)\s*[:=][^\n]*/gi, "$1=[REDACTED]")
+    .replace(/(authorization|api[_-]?key|access[_-]?key|secret|password|token)=[^\s&"']+/gi, "$1=[REDACTED]");
+  return sanitized.slice(0, YOUTUBE_DIAGNOSTIC_STDERR_MAX_CHARS);
+}
+
+function logYtDlpDiagnostic(entry: Record<string, unknown>): void {
+  try {
+    console.error(`[youtube-subtitles] ${JSON.stringify(entry)}`);
+  } catch {
+    // Diagnostics must never affect extraction.
+  }
+}
+
 function cancelled(): YoutubeSubtitleError {
   return new YoutubeSubtitleError(499, "EXTRACTION_CANCELLED", "Subtitle extraction was cancelled.");
 }
@@ -795,6 +821,10 @@ async function extractLanguageTrack(
     captionType === "any" ? ["manual", "automatic"] : [captionType];
   let firstError: YoutubeSubtitleError | null = null;
   let attemptIndex = 0;
+  const jobId = path.basename(jobDirectory);
+  const nodeOnPath = (process.env.PATH ?? "")
+    .split(path.delimiter)
+    .includes(path.dirname(process.execPath));
 
   const recordError = (error: unknown): void => {
     if (!firstError) firstError = asYoutubeSubtitleError(error);
@@ -815,6 +845,7 @@ async function extractLanguageTrack(
     await fs.mkdir(attemptDirectory, { recursive: true, mode: 0o700 });
     const outputPrefix = path.join(attemptDirectory, "captions");
 
+    const attemptStartedAt = Date.now();
     let processResult: ProcessResult;
     try {
       processResult = await options.runProcess({
@@ -836,7 +867,18 @@ async function extractLanguageTrack(
     }
 
     if (processResult.code !== 0) {
-      recordError(classifyYtDlpFailure(processResult.stderr));
+      const error = classifyYtDlpFailure(processResult.stderr);
+      logYtDlpDiagnostic({
+        jobId,
+        language: request.language,
+        exitCode: processResult.code,
+        durationMs: Date.now() - attemptStartedAt,
+        errorCategory: error.code,
+        stderr: sanitizeYtDlpStderr(processResult.stderr, options.cookiesFile),
+        cookiesConfigured: Boolean(options.cookiesFile),
+        nodeOnPath,
+      });
+      recordError(error);
       return { track: null, processFailed: true };
     }
 
