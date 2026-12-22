@@ -98,6 +98,7 @@ interface ResolvedServiceOptions {
   maxConcurrent: number;
   tempDir: string;
   cookiesFile: string | null;
+  rateLimitState: { until: number };
   maxFileBytes: number;
   maxDurationSeconds: number;
   runProcess: ProcessRunner;
@@ -143,6 +144,14 @@ function extractionFailed(): YoutubeSubtitleError {
 }
 
 function classifyYtDlpFailure(stderr: string): YoutubeSubtitleError {
+  if (/HTTP Error 429|429 Too Many Requests/i.test(stderr)) {
+    return new YoutubeSubtitleError(
+      429,
+      "YOUTUBE_RATE_LIMITED",
+      "YouTube rate limit reached. Please try again later.",
+      60,
+    );
+  }
   if (/not a bot/i.test(stderr)) {
     return new YoutubeSubtitleError(
       502,
@@ -177,6 +186,18 @@ function logYtDlpDiagnostic(entry: Record<string, unknown>): void {
   } catch {
     // Diagnostics must never affect extraction.
   }
+}
+
+const YOUTUBE_RATE_LIMIT_COOLDOWN_MS = 60_000;
+
+function rateLimitedError(until: number): YoutubeSubtitleError {
+  const retryAfterSeconds = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+  return new YoutubeSubtitleError(
+    429,
+    "YOUTUBE_RATE_LIMITED",
+    "YouTube rate limit reached. Please try again later.",
+    retryAfterSeconds,
+  );
 }
 
 function cancelled(): YoutubeSubtitleError {
@@ -836,6 +857,10 @@ async function extractLanguageTrack(
     preferredTag?: string,
   ): Promise<SubtitleAttemptResult> => {
     if (signal?.aborted) throw cancelled();
+    if (options.rateLimitState.until > Date.now()) {
+      recordError(rateLimitedError(options.rateLimitState.until));
+      return { track: null, processFailed: true };
+    }
     const attemptDirectory = path.join(
       jobDirectory,
       request.language,
@@ -868,6 +893,9 @@ async function extractLanguageTrack(
 
     if (processResult.code !== 0) {
       const error = classifyYtDlpFailure(processResult.stderr);
+      if (error.code === "YOUTUBE_RATE_LIMITED") {
+        options.rateLimitState.until = Date.now() + YOUTUBE_RATE_LIMIT_COOLDOWN_MS;
+      }
       logYtDlpDiagnostic({
         jobId,
         language: request.language,
@@ -936,6 +964,7 @@ async function extractLanguageTrack(
 
 export class YoutubeSubtitleService {
   private activeExtractions = 0;
+  private readonly rateLimitState = { until: 0 };
   private readonly options: YoutubeSubtitleServiceOptions;
 
   constructor(options: YoutubeSubtitleServiceOptions = {}) {
@@ -994,6 +1023,7 @@ export class YoutubeSubtitleService {
     return {
       executablePath,
       cookiesFile,
+      rateLimitState: this.rateLimitState,
       timeoutMs,
       maxConcurrent,
       tempDir,
@@ -1038,6 +1068,10 @@ export class YoutubeSubtitleService {
       throw new YoutubeSubtitleError(400, "INVALID_CAPTION_TYPE", "Invalid subtitle source.");
     }
     const selection = normalizeLanguageSelection(input);
+
+    if (options.rateLimitState.until > Date.now()) {
+      throw rateLimitedError(options.rateLimitState.until);
+    }
 
     this.acquire(options.maxConcurrent);
     let jobDirectory: string | null = null;

@@ -226,6 +226,8 @@ function messageForCode(code: string): string {
       return 'Gemini authentication failed on the server.';
     case 'GEMINI_TRANSLATION_TIMEOUT':
     case 'GEMINI_RETRY_DEADLINE_EXCEEDED':
+    case 'YOUTUBE_RATE_LIMITED':
+      return 'YouTube rate limit reached. Please wait a minute and try again.';
     case 'YTDLP_TIMEOUT':
     case 'REQUEST_TIMEOUT':
       return 'The subtitle request timed out. Please try again.';
