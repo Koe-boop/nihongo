@@ -8,7 +8,7 @@ import { TextDecoder } from "node:util";
 export const YOUTUBE_SUBTITLE_MAX_BYTES = 2 * 1024 * 1024;
 export const YOUTUBE_SUBTITLE_MAX_DURATION_SECONDS = 4 * 60 * 60;
 
-const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_TIMEOUT_MS = 300_000;
 const MAX_TIMEOUT_MS = 300_000;
 const MAX_STDERR_CHARS = 8_192;
 const VIDEO_ID_PATTERN = /^[a-zA-Z0-9_-]{11}$/;

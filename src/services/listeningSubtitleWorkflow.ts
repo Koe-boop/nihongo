@@ -15,7 +15,7 @@ export const publicTranscriptFetch: AuthenticatedFetch = (path, init = {}) =>
 export const SUBTITLE_TRANSLATION_BATCH_CUES = 80;
 export const SUBTITLE_TRANSLATION_BATCH_BYTES = 48 * 1024;
 export const SUBTITLE_TRANSLATION_CONCURRENCY = 2;
-export const SUBTITLE_EXTRACTION_TIMEOUT_MS = 70_000;
+export const SUBTITLE_EXTRACTION_TIMEOUT_MS = 300_000;
 // Allow four 30-second backend attempts plus 14 seconds of retry backoff.
 export const SUBTITLE_TRANSLATION_TIMEOUT_MS = 150_000;
 
