@@ -67,35 +67,36 @@ function providerStatusError(status: number): YouTubeMetadataError {
   );
 }
 
-export async function fetchSafeYouTubeOEmbedTitle(
-  canonicalUrl: string,
-): Promise<string | null> {
+const YOUTUBE_OEMBED_RETRY_DELAY_MS = 500;
+const YOUTUBE_OEMBED_MAX_ATTEMPTS = 2;
+
+class OEmbedJsonParseError extends Error {}
+
+async function fetchOEmbedJson(oembedUrl: string): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), YOUTUBE_OEMBED_TIMEOUT_MS);
   try {
-    const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
     const resp = await fetch(oembedUrl, { signal: controller.signal });
     if (!resp.ok) throw providerStatusError(resp.status);
-
-    let data: unknown;
     try {
-      data = await resp.json();
+      return await resp.json();
     } catch {
-      throw invalidResponse();
+      if (controller.signal.aborted) {
+        throw new YouTubeMetadataError(
+          504,
+          "YOUTUBE_METADATA_TIMEOUT",
+          "YouTube metadata request timed out.",
+        );
+      }
+      throw new OEmbedJsonParseError();
     }
-    if (!isRecord(data)) throw invalidResponse();
-    if (
-      data.title !== undefined &&
-      data.title !== null &&
-      typeof data.title !== "string"
-    ) {
-      throw invalidResponse();
-    }
-    return typeof data.title === "string" && data.title.trim()
-      ? data.title.trim()
-      : null;
   } catch (error) {
-    if (error instanceof YouTubeMetadataError) throw error;
+    if (
+      error instanceof OEmbedJsonParseError ||
+      error instanceof YouTubeMetadataError
+    ) {
+      throw error;
+    }
     if (controller.signal.aborted) {
       throw new YouTubeMetadataError(
         504,
@@ -111,4 +112,39 @@ export async function fetchSafeYouTubeOEmbedTitle(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export async function fetchSafeYouTubeOEmbedTitle(
+  canonicalUrl: string,
+): Promise<string | null> {
+  const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
+  let data: unknown = null;
+  for (let attempt = 0; attempt < YOUTUBE_OEMBED_MAX_ATTEMPTS; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((resolve) =>
+        setTimeout(resolve, YOUTUBE_OEMBED_RETRY_DELAY_MS),
+      );
+    }
+    try {
+      data = await fetchOEmbedJson(oembedUrl);
+      break;
+    } catch (error) {
+      if (error instanceof OEmbedJsonParseError) {
+        if (attempt + 1 < YOUTUBE_OEMBED_MAX_ATTEMPTS) continue;
+        throw invalidResponse();
+      }
+      throw error;
+    }
+  }
+  if (!isRecord(data)) throw invalidResponse();
+  if (
+    data.title !== undefined &&
+    data.title !== null &&
+    typeof data.title !== "string"
+  ) {
+    throw invalidResponse();
+  }
+  return typeof data.title === "string" && data.title.trim()
+    ? data.title.trim()
+    : null;
 }
