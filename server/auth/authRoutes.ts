@@ -23,6 +23,10 @@ import {
   verifyPassword,
 } from "./crypto.ts";
 import { getTrustedClientIp, SlidingWindowRateLimiter } from "./rateLimiter.ts";
+import {
+  logAuthDiagnostic,
+  logRegistrationDiagnostic,
+} from "./registrationDiagnostics.ts";
 
 export interface AuthRouterOptions {
   getRepository: () => AuthRepository | null;
@@ -174,17 +178,20 @@ export function createAuthRouters(options: AuthRouterOptions): {
       });
       res.status(202).json({ message: "If this address can be registered, the request has been processed. Try signing in." });
     } catch (err) {
+      logRegistrationDiagnostic(req, err, options.runtimeConfig.isProduction);
       const errObj = err as { code?: string };
       if (errObj?.code === "23505") {
         res.status(202).json({ message: "If this address can be registered, the request has been processed. Try signing in." });
         return;
       }
       res.status(500).json({
-        error: buildSafePublicError(
-          err,
-          "Unable to create your account right now. Please try again.",
-          options.runtimeConfig.isProduction,
-        ),
+        error: options.runtimeConfig.isProduction
+          ? "Unable to create your account right now. Please try again."
+          : buildSafePublicError(
+              err,
+              "Unable to create your account right now. Please try again.",
+              false,
+            ),
       });
     }
   });
@@ -291,12 +298,15 @@ export function createAuthRouters(options: AuthRouterOptions): {
         storageBackend: repo.backendName,
       });
     } catch (err) {
+      logAuthDiagnostic(req, err, options.runtimeConfig.isProduction, "login");
       res.status(500).json({
-        error: buildSafePublicError(
-          err,
-          "Unable to complete sign-in right now.",
-          options.runtimeConfig.isProduction,
-        ),
+        error: options.runtimeConfig.isProduction
+          ? "Unable to complete sign-in right now."
+          : buildSafePublicError(
+              err,
+              "Unable to complete sign-in right now.",
+              false,
+            ),
       });
     }
   });
