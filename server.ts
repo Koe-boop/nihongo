@@ -21,6 +21,8 @@ import { createRequireAuthMiddleware } from "./server/auth/authMiddleware.ts";
 import { hashSessionToken } from "./server/auth/crypto.ts";
 import { buildContentSecurityPolicyReportOnly } from "./server/securityHeaders.ts";
 import { publicLivenessHandler } from "./server/health.ts";
+import { createYoutubeCookieDiagnosticRouter } from "./server/youtubeCookieDiagnostic.ts";
+import { createPostgresSchemaDiagnosticRouter } from "./server/db/schemaDiagnosticRoutes.ts";
 import {
   extractSessionCredentials,
   resolveOptionalWebSocketSession,
@@ -223,29 +225,35 @@ function parseCanonicalYouTubeUrl(
   rawUrl: string,
 ): { videoId: string; canonicalUrl: string } | null {
   const trimmed = (rawUrl || "").trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.length > 2_048) return null;
   try {
     const withProtocol = /^https?:\/\//i.test(trimmed)
       ? trimmed
       : `https://${trimmed}`;
     const parsed = new URL(withProtocol);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.username ||
+      parsed.password ||
+      parsed.port
+    ) {
       return null;
     }
     const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
     let videoId: string | null = null;
     if (host === "youtube.com" || host === "m.youtube.com") {
-      if (parsed.pathname === "/watch") {
-        videoId = parsed.searchParams.get("v");
-      } else if (parsed.pathname.startsWith("/shorts/")) {
-        videoId = parsed.pathname.split("/shorts/")[1]?.split("/")[0] ?? null;
-      } else if (parsed.pathname.startsWith("/embed/")) {
-        videoId = parsed.pathname.split("/embed/")[1]?.split("/")[0] ?? null;
+      if (parsed.pathname === "/watch" || parsed.pathname === "/watch/") {
+        const ids = parsed.searchParams.getAll("v");
+        if (ids.length === 1) videoId = ids[0];
+      } else {
+        const match = parsed.pathname.match(/^\/(?:shorts|embed)\/([a-zA-Z0-9_-]+)\/?$/);
+        videoId = match?.[1] ?? null;
       }
     } else if (host === "youtu.be") {
-      videoId = parsed.pathname.slice(1).split("/")[0] || null;
+      const match = parsed.pathname.match(/^\/([a-zA-Z0-9_-]+)\/?$/);
+      videoId = match?.[1] ?? null;
     }
-    if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+    if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
       return null;
     }
     return {
@@ -476,6 +484,24 @@ async function startServer() {
 
   app.use("/api/auth", authRouter);
   app.use("/api/cloud", cloudRouter);
+  app.use(
+    "/api/admin",
+    createYoutubeCookieDiagnosticRouter({
+      getAuthRepository: () => authRepo,
+      runtimeConfig,
+    }),
+  );
+  if (isProduction) {
+    // Temporary incident diagnostic; remove this block and its router module after use.
+    app.use(
+      "/api/admin",
+      createPostgresSchemaDiagnosticRouter({
+        getAuthRepository: () => authRepo,
+        runtimeConfig,
+        getDatabase: () => postgresDb,
+      }),
+    );
+  }
   app.use("/api/sync", syncRouter);
   app.use("/api/transcription-jobs", transcriptionJobRouter);
 
@@ -1670,8 +1696,8 @@ async function startServer() {
     },
   );
 
-  const subtitleTranslationModel = process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
-  const subtitleTranslationApiVersion = "v1";
+  const subtitleTranslationModel = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+  const subtitleTranslationApiVersion = "sdk-default";
   let subtitleTranslationSdkVersion: string | undefined;
   try {
     const sdkPackage = JSON.parse(
@@ -1792,7 +1818,7 @@ async function startServer() {
               const expectedIds = new Set(chunk.map((sentence) => sentence.id));
               const resp = await withGeminiRetry(() =>
                 ai.models.generateContent({
-                  model: "gemini-4-hydrogen",
+                  model: "gemini-3.5-flash-lite",
                   contents: [
                     language === "en"
                       ? "For every English sentence below, provide a natural Burmese translation. Return empty strings for hiragana and romaji."
