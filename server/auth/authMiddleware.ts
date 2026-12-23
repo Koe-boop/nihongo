@@ -1,7 +1,7 @@
 import type express from "express";
 import { isOriginAllowed } from "../productionConfig.ts";
 import type { ProductionRuntimeConfig } from "../productionConfig.ts";
-import { hashSessionToken } from "./crypto.ts";
+import { hashSessionToken, normalizeEmail } from "./crypto.ts";
 import type {
   AuthRepository,
   AuthSessionSummary,
@@ -254,5 +254,45 @@ export function createRequireAuthMiddleware(options: {
         code: "AUTH_CHECK_FAILED",
       });
     }
+  };
+}
+
+export function parseAdminEmails(raw: string | undefined): ReadonlySet<string> {
+  const emails = new Set<string>();
+  if (!raw) return emails;
+
+  for (const entry of raw.split(",")) {
+    const email = normalizeEmail(entry);
+    if (email) emails.add(email);
+  }
+  return emails;
+}
+
+export function createRequireAdminMiddleware(options: {
+  allowedEmails: ReadonlySet<string>;
+}) {
+  return (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ): void => {
+    const auth = (req as AuthenticatedRequest).auth;
+    if (!auth) {
+      res.status(401).json({
+        error: "Authentication required. Please sign in to continue.",
+        code: "UNAUTHENTICATED",
+      });
+      return;
+    }
+
+    const email = normalizeEmail(auth.user.email);
+    if (!email || !options.allowedEmails.has(email)) {
+      res.status(403).json({
+        error: "Administrator authorization required.",
+        code: "ADMIN_REQUIRED",
+      });
+      return;
+    }
+    next();
   };
 }
