@@ -1,5 +1,6 @@
 import { ChunkProgressStats, ChunkStatusSummary, TranscriptProcessingStage } from '../types';
 import { getApiUrl } from '../utils/apiConfig';
+import { parseYouTubeUrl } from '../utils/format';
 import type { ListeningSubtitleWorkflowDiagnostic } from './listeningSubtitleWorkflow';
 
 export interface TranscribedSentencePayload {
@@ -524,6 +525,16 @@ interface YouTubeMetadataResult {
   title: string | null;
 }
 
+export class YouTubeMetadataRequestError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'YouTubeMetadataRequestError';
+    this.code = code;
+  }
+}
+
 function isMetadataRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -561,6 +572,13 @@ export async function fetchYouTubeMetadata(
   url: string,
   onDiagnostic?: (event: ListeningSubtitleWorkflowDiagnostic) => void,
 ): Promise<YouTubeMetadataResult> {
+  const requested = parseYouTubeUrl(url);
+  const requestedVideoId = requested.videoId;
+  const requestedCanonicalUrl = requested.canonicalUrl;
+  if (!requested.valid || !requestedVideoId || !requestedCanonicalUrl) {
+    throw new YouTubeMetadataRequestError('INVALID_YOUTUBE_URL', 'Invalid YouTube URL.');
+  }
+
   const startedAt = Date.now();
   const emitTimeoutDiagnostic = () => {
     try {
@@ -575,13 +593,13 @@ export async function fetchYouTubeMetadata(
   };
   let resp: Response;
   try {
-    resp = await fetch(getApiUrl(`/api/youtube/metadata?url=${encodeURIComponent(url)}`));
+    resp = await fetch(getApiUrl(`/api/youtube/metadata?url=${encodeURIComponent(requestedCanonicalUrl)}`));
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       emitTimeoutDiagnostic();
-      throw new Error('YouTube metadata request timed out.');
+      throw new YouTubeMetadataRequestError('YOUTUBE_METADATA_TIMEOUT', 'YouTube metadata request timed out.');
     }
-    throw new Error('Could not reach YouTube metadata service. Please try again.');
+    throw new YouTubeMetadataRequestError('YOUTUBE_METADATA_NETWORK_ERROR', 'Could not reach YouTube metadata service. Please try again.');
   }
 
   if (!resp.ok) {
@@ -597,17 +615,20 @@ export async function fetchYouTubeMetadata(
     if (code === 'YOUTUBE_METADATA_TIMEOUT' || (!code && resp.status === 408)) {
       emitTimeoutDiagnostic();
     }
-    throw new Error(metadataErrorMessage(resp.status, code));
+    throw new YouTubeMetadataRequestError(
+      code ?? (resp.status === 400 ? 'INVALID_YOUTUBE_URL' : 'YOUTUBE_METADATA_PROVIDER_ERROR'),
+      metadataErrorMessage(resp.status, code),
+    );
   }
 
   let data: unknown;
   try {
     data = await resp.json();
   } catch {
-    throw new Error('YouTube metadata returned an invalid response.');
+    throw new YouTubeMetadataRequestError('YOUTUBE_METADATA_INVALID_RESPONSE', 'YouTube metadata returned an invalid response.');
   }
   if (!isMetadataRecord(data)) {
-    throw new Error('YouTube metadata returned an invalid response.');
+    throw new YouTubeMetadataRequestError('YOUTUBE_METADATA_INVALID_RESPONSE', 'YouTube metadata returned an invalid response.');
   }
   const videoId = data.videoId;
   const canonicalUrl = data.canonicalUrl;
@@ -615,11 +636,17 @@ export async function fetchYouTubeMetadata(
   if (
     typeof videoId !== 'string' || !videoId.trim() ||
     typeof canonicalUrl !== 'string' || !canonicalUrl.trim() ||
-    (title !== null && typeof title !== 'string')
+    videoId !== requestedVideoId ||
+    canonicalUrl !== requestedCanonicalUrl ||
+    (title !== undefined && title !== null && typeof title !== 'string')
   ) {
-    throw new Error('YouTube metadata returned an invalid response.');
+    throw new YouTubeMetadataRequestError('YOUTUBE_METADATA_INVALID_RESPONSE', 'YouTube metadata returned an invalid response.');
   }
-  return { videoId, canonicalUrl, title };
+  return {
+    videoId,
+    canonicalUrl,
+    title: typeof title === 'string' && title.trim() ? title.trim() : null,
+  };
 }
 
 export async function enrichSubtitleSentences(

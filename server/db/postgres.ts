@@ -274,11 +274,70 @@ export class PostgresDatabase {
     return pool.query<R>(text, params);
   }
 
-  async withTransaction<T>(fn: (client: QueryExecutor) => Promise<T>): Promise<T> {
+  async withClient<T>(
+    fn: (client: PoolClient) => Promise<T>,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<T> {
+    const signal = options.signal;
+    if (signal?.aborted) {
+      throw new Error('PostgreSQL client operation aborted.');
+    }
+
+    const pool = this.getOrCreatePool();
+    const client: PoolClient = await pool.connect();
+    let released = false;
+    const release = (error?: Error) => {
+      if (released) return;
+      released = true;
+      if (error) {
+        try {
+          client.release(error);
+        } catch {
+          // The driver may already have closed the client.
+        }
+        return;
+      }
+      client.release();
+    };
+
+    let rejectAborted: ((reason: Error) => void) | undefined;
+    const aborted = signal
+      ? new Promise<never>((_, reject) => {
+          rejectAborted = reject;
+        })
+      : undefined;
+    const onAbort = () => {
+      const error = new Error('PostgreSQL client operation aborted.');
+      release(error);
+      rejectAborted?.(error);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    try {
+      let operation: Promise<T>;
+      if (signal?.aborted) {
+        onAbort();
+        operation = Promise.reject(
+          new Error('PostgreSQL client operation aborted.'),
+        );
+      } else {
+        operation = fn(client);
+      }
+      return aborted ? await Promise.race([operation, aborted]) : await operation;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      release();
+    }
+  }
+
+  async withTransaction<T>(
+    fn: (client: QueryExecutor) => Promise<T>,
+    options: { readOnly?: boolean } = {},
+  ): Promise<T> {
     const pool = this.getOrCreatePool();
     const client: PoolClient = await pool.connect();
     try {
-      await client.query('BEGIN');
+      await client.query(options.readOnly ? 'BEGIN READ ONLY' : 'BEGIN');
       const result = await fn({
         query: async <R = Record<string, unknown>>(sql: string, params?: unknown[]) => {
           const res = await client.query<R & QueryResultRow>(sql, params);
@@ -401,7 +460,7 @@ export class PostgresDatabase {
       let latestVersion = this.latestMigrationVersion;
       if (tableCheck.presentTables.includes('schema_migrations')) {
         const migRow = await this.query<{ max_version: number | null }>(
-          'SELECT MAX(version) AS max_version FROM schema_migrations'
+          'SELECT MAX(version) AS max_version FROM public.schema_migrations'
         );
         latestVersion = migRow.rows[0]?.max_version ?? null;
         this.latestMigrationVersion = latestVersion;

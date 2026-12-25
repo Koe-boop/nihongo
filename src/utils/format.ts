@@ -95,25 +95,29 @@ export function parseYouTubeUrl(input: string): ParsedEmbedInfo {
   if (!trimmed) {
     return { platform: 'youtube', valid: false, error: 'Please paste a YouTube URL.' };
   }
+  if (trimmed.length > 2_048) {
+    return { platform: 'youtube', valid: false, error: 'YouTube URL is too long.' };
+  }
   try {
     const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
     const url = new URL(withProtocol);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      return { platform: 'youtube', valid: false, error: 'URL must use http or https.' };
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) {
+      return { platform: 'youtube', valid: false, error: 'URL must use a valid HTTPS YouTube link.' };
     }
     const host = url.hostname.replace(/^www\./, '').toLowerCase();
     let videoId: string | null = null;
 
     if (host === 'youtube.com' || host === 'm.youtube.com') {
-      if (url.pathname === '/watch') {
-        videoId = url.searchParams.get('v');
-      } else if (url.pathname.startsWith('/shorts/')) {
-        videoId = url.pathname.split('/shorts/')[1]?.split('/')[0] ?? null;
-      } else if (url.pathname.startsWith('/embed/')) {
-        videoId = url.pathname.split('/embed/')[1]?.split('/')[0] ?? null;
+      if (url.pathname === '/watch' || url.pathname === '/watch/') {
+        const ids = url.searchParams.getAll('v');
+        if (ids.length === 1) videoId = ids[0];
+      } else {
+        const match = url.pathname.match(/^\/(?:shorts|embed)\/([a-zA-Z0-9_-]+)\/?$/);
+        videoId = match?.[1] ?? null;
       }
     } else if (host === 'youtu.be') {
-      videoId = url.pathname.slice(1).split('/')[0] || null;
+      const match = url.pathname.match(/^\/([a-zA-Z0-9_-]+)\/?$/);
+      videoId = match?.[1] ?? null;
     } else {
       return {
         platform: 'youtube',
@@ -122,7 +126,7 @@ export function parseYouTubeUrl(input: string): ParsedEmbedInfo {
       };
     }
 
-    if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+    if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
       return {
         platform: 'youtube',
         valid: false,

@@ -101,8 +101,21 @@ export function resolveMigrationsDir(customDir?: string): string {
   return path.resolve(process.cwd(), 'server', 'db', 'migrations');
 }
 
+function canonicalizePublicSchemaQualifiers(sql: string): string {
+  return sql
+    .replace(/(\bCREATE\s+TABLE\s+)public\./gi, '$1')
+    .replace(/(\bCREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+)public\./gi, '$1')
+    .replace(/(\bALTER\s+TABLE\s+)public\./gi, '$1')
+    .replace(/(\bREFERENCES\s+)public\./gi, '$1')
+    .replace(/(\bON\s+TABLE\s+)public\./gi, '$1')
+    .replace(/(\bON\s+)public\./gi, '$1');
+}
+
 export function computeSqlChecksum(sql: string): string {
-  return crypto.createHash('sha256').update(sql.replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+  // Public qualification is a safety-only change; preserve checksums for
+  // migrations applied before their DDL was explicitly schema-qualified.
+  const canonicalSql = canonicalizePublicSchemaQualifiers(sql);
+  return crypto.createHash('sha256').update(canonicalSql.replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 }
 
 export async function loadMigrationFiles(customDir?: string): Promise<MigrationFile[]> {
@@ -180,7 +193,7 @@ export async function inspectPostgresMigrations(
   }
 
   const result = await executor.query<AppliedMigrationRecord>(
-    'SELECT version, name, checksum FROM schema_migrations ORDER BY version ASC'
+    'SELECT version, name, checksum FROM public.schema_migrations ORDER BY version ASC'
   );
   const localByVersion = new Map(migrations.map((migration) => [migration.version, migration]));
   const applied = result.rows.map((row) => ({ ...row, version: Number(row.version) }));
@@ -228,7 +241,7 @@ export async function runPostgresMigrations(
     await client.query('SELECT pg_advisory_xact_lock($1, $2)', [0x4e534d, 0x494752]);
 
     await client.query(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (
+      CREATE TABLE IF NOT EXISTS public.schema_migrations (
         version INTEGER PRIMARY KEY,
         name TEXT NOT NULL,
         checksum TEXT NOT NULL,
@@ -236,11 +249,11 @@ export async function runPostgresMigrations(
       );
     `);
     // The runtime process may read migration status but must never change the ledger.
-    await client.query('REVOKE INSERT, UPDATE, DELETE ON TABLE schema_migrations FROM nihongo_runtime');
-    await client.query('GRANT SELECT ON TABLE schema_migrations TO nihongo_runtime');
+    await client.query('REVOKE INSERT, UPDATE, DELETE ON TABLE public.schema_migrations FROM nihongo_runtime');
+    await client.query('GRANT SELECT ON TABLE public.schema_migrations TO nihongo_runtime');
 
     const existingResult = await client.query<AppliedMigrationRecord>(
-      'SELECT version, name, checksum FROM schema_migrations ORDER BY version ASC'
+      'SELECT version, name, checksum FROM public.schema_migrations ORDER BY version ASC'
     );
     const appliedByVersion = new Map<number, AppliedMigrationRecord>();
     for (const row of existingResult.rows) {
@@ -274,7 +287,7 @@ export async function runPostgresMigrations(
 
       await client.query(migration.sql);
       await client.query(
-        'INSERT INTO schema_migrations (version, name, checksum) VALUES ($1, $2, $3)',
+        'INSERT INTO public.schema_migrations (version, name, checksum) VALUES ($1, $2, $3)',
         [migration.version, migration.name, migration.checksum]
       );
       newlyApplied.push(migration.version);
@@ -294,10 +307,13 @@ export async function verifyExpectedTablesExist(
   executor: QueryExecutor,
   expectedTables: readonly string[] = EXPECTED_CLOUD_SCHEMA_TABLES
 ): Promise<{ ok: boolean; presentTables: string[]; missingTables: string[] }> {
+  // Query pg_catalog.pg_tables rather than information_schema.tables because
+  // PostgreSQL hides tables without caller privileges in information_schema
+  // (e.g. rate_limit_buckets is intentionally inaccessible to nihongo_runtime).
   const result = await executor.query<{ table_name: string }>(
-    `SELECT table_name
-     FROM information_schema.tables
-     WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`
+    `SELECT tablename AS table_name
+     FROM pg_catalog.pg_tables
+     WHERE schemaname = 'public'`
   );
   const presentSet = new Set(result.rows.map((r) => r.table_name));
   const presentTables = expectedTables.filter((t) => presentSet.has(t));

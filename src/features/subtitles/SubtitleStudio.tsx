@@ -735,7 +735,12 @@ export function SubtitleStudio() {
     for (let i = 0; i < exportPreviewText.length; i += 1) hash = Math.imul(hash ^ exportPreviewText.charCodeAt(i), 16777619);
     const hasJapanese = segments.some((segment) => /[\u3040-\u30ff\u3400-\u9fff]/.test(segment.japanese));
     const hasEnglish = segments.some((segment) => /[A-Za-z]/.test(segment.japanese));
-    sendSubtitleToListening({ id: `${projectId}:${exportFormat}:${(hash >>> 0).toString(36)}`, content: exportPreviewText, fileName, language: hasJapanese && hasEnglish ? 'auto' : hasJapanese ? 'ja' : 'en' });
+    const parsedVideo = videoSourceType === 'youtube' && youtubeVideoId ? parseYouTubeUrl(youtubeUrlInput) : null;
+    const videoUrl = parsedVideo?.canonicalUrl;
+    const video = parsedVideo?.valid && videoUrl && parsedVideo.videoId === youtubeVideoId && youtubeVideoId
+      ? { sourceType: 'youtube' as const, url: videoUrl, videoId: youtubeVideoId }
+      : null;
+    sendSubtitleToListening({ id: `${projectId}:${exportFormat}:${(hash >>> 0).toString(36)}`, content: exportPreviewText, fileName, language: hasJapanese && hasEnglish ? 'auto' : hasJapanese ? 'ja' : 'en', video });
     pushToast({ type: 'success', title: 'Sent to Listening Studio', description: `${fileName} is ready to review and save.` });
   };
 

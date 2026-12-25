@@ -12,6 +12,7 @@ import {
   checkServerMediaExists,
   deleteServerMedia,
   fetchYouTubeMetadata,
+  YouTubeMetadataRequestError,
   mergeVideoJobTranscript,
   prepareVideoTranscriptionJob,
   processVideoJobChunk,
@@ -54,6 +55,27 @@ import { parseTranscriptImportFile } from '../utils/subtitleParser';
 import { addMissingTranscriptHiragana } from '../services/transcriptHiragana';
 import { useToast } from './useToast';
 
+interface SubtitleTransferVideo {
+  sourceType: 'youtube';
+  url: string;
+  videoId: string;
+  title?: string;
+}
+
+interface SubtitleTransferPayload {
+  id?: string;
+  content: string;
+  fileName: string;
+  language?: 'auto' | 'ja' | 'en';
+  video?: SubtitleTransferVideo | null;
+}
+
+type StoredSubtitleTransfer = SubtitleTransferPayload & {
+  id: string;
+  language: 'auto' | 'ja' | 'en';
+  createdAt: string;
+};
+
 interface NihongoStoreValue {
   isReady: boolean;
   loadError: string | null;
@@ -62,8 +84,8 @@ interface NihongoStoreValue {
   practiceMode: PracticeMode;
   setPracticeMode: (mode: PracticeMode) => void;
   selectedMaterialId: string | null;
-  subtitleTransfer: { id: string; content: string; fileName: string; language: 'auto' | 'ja' | 'en'; createdAt: string } | null;
-  sendSubtitleToListening: (payload: { id?: string; content: string; fileName: string; language?: 'auto' | 'ja' | 'en' }) => void;
+  subtitleTransfer: StoredSubtitleTransfer | null;
+  sendSubtitleToListening: (payload: SubtitleTransferPayload) => void;
   clearSubtitleTransfer: () => void;
   setSelectedMaterialId: (id: string | null) => void;
   shadowingMaterialSelected: boolean;
@@ -98,7 +120,7 @@ interface NihongoStoreValue {
     url: string,
     customTitle: string,
     level: JLPTLevel,
-    options?: { suppressSuccessToast?: boolean; videoTitle?: string | null }
+    options?: { suppressSuccessToast?: boolean; videoTitle?: string | null; allowDuplicate?: boolean }
   ) => Promise<LearningMaterial | null>;
   updateMaterialPosition: (materialId: string, positionSeconds: number) => Promise<void>;
   deleteMaterial: (materialId: string) => Promise<void>;
@@ -187,7 +209,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
   const [selectedMaterialId, setSelectedMaterialId] = useState<string | null>(null);
   const [shadowingMaterialSelected, setShadowingMaterialSelected] = useState(false);
   const [subtitleTransfer, setSubtitleTransfer] = useState<NihongoStoreValue['subtitleTransfer']>(null);
-  const sendSubtitleToListening = useCallback((payload: { id?: string; content: string; fileName: string; language?: 'auto' | 'ja' | 'en' }) => {
+  const sendSubtitleToListening = useCallback((payload: SubtitleTransferPayload) => {
     setSubtitleTransfer({ ...payload, id: payload.id ?? generateId('subtitle-transfer'), language: payload.language ?? 'auto', createdAt: new Date().toISOString() });
     setActiveTab('listening');
   }, []);
@@ -1520,7 +1542,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
       url: string,
       customTitle: string,
       level: JLPTLevel,
-      options?: { suppressSuccessToast?: boolean; videoTitle?: string | null }
+      options?: { suppressSuccessToast?: boolean; videoTitle?: string | null; allowDuplicate?: boolean }
     ): Promise<LearningMaterial | null> => {
       const parsed = platform === 'youtube' ? parseYouTubeUrl(url) : parseTikTokUrl(url);
       if (!parsed.valid || !parsed.embedUrl) {
@@ -1532,7 +1554,28 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
         return null;
       }
 
+      const existing = platform === 'youtube' && !options?.allowDuplicate && parsed.videoId
+        ? materialsRef.current.find((material) => {
+            if (material.sourceType !== 'youtube') return false;
+            if (material.videoId) return material.videoId === parsed.videoId;
+            if (!material.sourceUrl) return false;
+            return parseYouTubeUrl(material.sourceUrl).videoId === parsed.videoId;
+          })
+        : undefined;
+      if (existing) {
+        setSelectedMaterialId(existing.id);
+        if (!options?.suppressSuccessToast) {
+          pushToast({
+            type: 'info',
+            title: 'YouTube video already in library',
+            description: 'Opened the existing video without creating a duplicate.',
+          });
+        }
+        return existing;
+      }
+
       let fetchedTitle: string | null = null;
+      let metadataUnavailable = false;
       if (platform === 'youtube' && parsed.canonicalUrl) {
         if (options && 'videoTitle' in options) {
           fetchedTitle = options.videoTitle ?? null;
@@ -1540,7 +1583,19 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
           try {
             const meta = await fetchYouTubeMetadata(parsed.canonicalUrl);
             fetchedTitle = meta.title;
-          } catch {
+          } catch (error) {
+            if (
+              error instanceof YouTubeMetadataRequestError &&
+              (error.code === 'YOUTUBE_METADATA_INVALID_RESPONSE' || error.code === 'INVALID_YOUTUBE_URL')
+            ) {
+              pushToast({
+                type: 'error',
+                title: 'YouTube metadata invalid',
+                description: error.message,
+              });
+              return null;
+            }
+            metadataUnavailable = true;
             fetchedTitle = null;
           }
         }
@@ -1550,7 +1605,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
       const resolvedTitle =
         customTitle.trim() ||
         fetchedTitle ||
-        `${platform === 'youtube' ? 'YouTube' : 'TikTok'} Japanese Study Clip`;
+        (platform === 'youtube' ? 'YouTube video' : 'TikTok Japanese Study Clip');
 
       const material: LearningMaterial = {
         id: generateId('mat'),
@@ -1579,11 +1634,15 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
       setSelectedMaterialId(material.id);
 
       if (!options?.suppressSuccessToast) pushToast({
-        type: 'success',
-        title: platform === 'youtube' ? 'YouTube video imported' : 'Embed added to library',
+        type: platform === 'youtube' && metadataUnavailable ? 'warning' : 'success',
+        title: platform === 'youtube'
+          ? metadataUnavailable ? 'YouTube video saved without metadata' : 'YouTube video imported'
+          : 'Embed added to library',
         description:
           platform === 'youtube'
-            ? 'Official YouTube player linked. Upload an .SRT, .VTT, or .TXT file for synced study.'
+            ? metadataUnavailable
+              ? 'The validated video ID and URL were saved. Metadata can be retried later.'
+              : 'Official YouTube player linked. Upload an .SRT, .VTT, or .TXT file for synced study.'
             : 'Official player linked.',
       });
       return material;

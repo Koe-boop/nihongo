@@ -152,6 +152,13 @@ function classifyYtDlpFailure(stderr: string): YoutubeSubtitleError {
       60,
     );
   }
+  if (/HTTP Error 403|403 Forbidden/i.test(stderr)) {
+    return new YoutubeSubtitleError(
+      403,
+      "YOUTUBE_FORBIDDEN",
+      "YouTube denied access to this video's subtitles (HTTP 403).",
+    );
+  }
   if (/not a bot/i.test(stderr)) {
     return new YoutubeSubtitleError(
       502,
@@ -172,9 +179,9 @@ function sanitizeYtDlpStderr(stderr: string, cookiesFile: string | null): string
   sanitized = sanitized
     .replace(/postgres(ql)?:\/\/\S+/gi, "[REDACTED_DATABASE_URL]")
     .replace(/https?:\/\/\S+/gi, "[REDACTED_URL]")
-    .replace(/[A-Za-z]:.users.[^\s]+/gi, "[REDACTED_PATH]")
-    .replace(/.\/home.\/[^\s]+/g, "[REDACTED_PATH]")
-    .replace(/.\/tmp.\/[^\s]+/g, "[REDACTED_PATH]")
+    .replace(/[A-Za-z]:[\\/][Uu]sers[\\/][^\s]+/g, "[REDACTED_PATH]")
+    .replace(/\/home\/[^\s]+/g, "[REDACTED_PATH]")
+    .replace(/\/tmp\/[^\s]+/g, "[REDACTED_PATH]")
     .replace(/(authorization)\s*[:=][^\n]*/gi, "$1=[REDACTED]")
     .replace(/(authorization|api[_-]?key|access[_-]?key|secret|password|token)=[^\s&"']+/gi, "$1=[REDACTED]");
   return sanitized.slice(0, YOUTUBE_DIAGNOSTIC_STDERR_MAX_CHARS);
@@ -827,6 +834,7 @@ interface LanguageExtractionOutcome {
 interface SubtitleAttemptResult {
   track: SubtitleTrackResult | null;
   processFailed: boolean;
+  error?: YoutubeSubtitleError;
 }
 
 async function extractLanguageTrack(
@@ -858,8 +866,9 @@ async function extractLanguageTrack(
   ): Promise<SubtitleAttemptResult> => {
     if (signal?.aborted) throw cancelled();
     if (options.rateLimitState.until > Date.now()) {
-      recordError(rateLimitedError(options.rateLimitState.until));
-      return { track: null, processFailed: true };
+      const error = rateLimitedError(options.rateLimitState.until);
+      recordError(error);
+      return { track: null, processFailed: true, error };
     }
     const attemptDirectory = path.join(
       jobDirectory,
@@ -887,8 +896,9 @@ async function extractLanguageTrack(
       });
     } catch (error) {
       if (isFatalExtractionError(error)) throw error;
-      recordError(error);
-      return { track: null, processFailed: true };
+      const subtitleError = asYoutubeSubtitleError(error);
+      recordError(subtitleError);
+      return { track: null, processFailed: true, error: subtitleError };
     }
 
     if (processResult.code !== 0) {
@@ -907,7 +917,7 @@ async function extractLanguageTrack(
         nodeOnPath,
       });
       recordError(error);
-      return { track: null, processFailed: true };
+      return { track: null, processFailed: true, error };
     }
 
     try {
@@ -952,11 +962,17 @@ async function extractLanguageTrack(
       const attempt = await runAttempt(source, { tag }, tag);
       if (attempt.track) return { track: attempt.track, error: null };
       if (attempt.processFailed) processFailed = true;
+      if (attempt.error?.code === "YOUTUBE_FORBIDDEN" || attempt.error?.code === "YOUTUBE_RATE_LIMITED") {
+        return { track: null, error: attempt.error };
+      }
     }
     if (processFailed) continue;
 
     const variantAttempt = await runAttempt(source, { variant: true });
     if (variantAttempt.track) return { track: variantAttempt.track, error: null };
+    if (variantAttempt.error?.code === "YOUTUBE_FORBIDDEN" || variantAttempt.error?.code === "YOUTUBE_RATE_LIMITED") {
+      return { track: null, error: variantAttempt.error };
+    }
   }
 
   return { track: null, error: firstError ?? noSubtitles(request.language) };

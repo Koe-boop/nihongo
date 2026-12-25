@@ -101,6 +101,7 @@ interface YouTubeSyncPlayerProps {
   onDurationChange?: (duration: number) => void;
   onError?: (message: string) => void;
   className?: string;
+  followAppTheme?: boolean;
 }
 
 function mapYouTubeErrorCode(code: number): string {
@@ -130,6 +131,7 @@ export const YouTubeSyncPlayer = forwardRef<YouTubePlayerHandle, YouTubeSyncPlay
       onDurationChange,
       onError,
       className = '',
+      followAppTheme = false,
     },
     ref
   ) {
@@ -296,11 +298,16 @@ export const YouTubeSyncPlayer = forwardRef<YouTubePlayerHandle, YouTubeSyncPlay
       }
     }, [playbackRate, playerReady]);
 
+    const playerSurfaceClass = followAppTheme ? 'bg-surface dark:bg-chrome' : 'bg-chrome';
+    const errorSurfaceClass = followAppTheme
+      ? 'bg-surface/95 dark:bg-chrome/92 text-text dark:text-stone-100 border-line dark:border-stone-700'
+      : 'bg-chrome/92 text-stone-100 border-stone-700';
+
     return (
-      <div className={`relative aspect-video w-full rounded-2xl overflow-hidden bg-chrome border border-line ${className}`}>
+      <div className={`relative aspect-video w-full rounded-2xl overflow-hidden ${playerSurfaceClass} border border-line ${className}`}>
         <div ref={mountRef} className="w-full h-full" />
         {embedError && (
-          <div className="absolute inset-x-3 bottom-3 rounded-xl bg-chrome/92 text-stone-100 border border-stone-700 px-3.5 py-2.5 text-xs leading-relaxed">
+          <div className={`absolute inset-x-3 bottom-3 rounded-xl border ${errorSurfaceClass} px-3.5 py-2.5 text-xs leading-relaxed`}>
             {embedError}
           </div>
         )}

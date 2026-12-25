@@ -1,3 +1,6 @@
+import { lookup } from 'node:dns/promises';
+import type { QueryExecutor } from './migrations.ts';
+
 export type MigrationTarget = 'development' | 'staging' | 'production';
 export type MigrationCommandMode = 'status' | 'apply';
 
@@ -11,6 +14,173 @@ export interface MigrationTargetSummary {
   databaseHost: string;
   databaseName: string;
   sslMode: string;
+}
+
+export interface MigrationConnectionIdentity {
+  database: string;
+  currentUser: string;
+  currentSchema: string | null;
+  currentSchemas: string[];
+  searchPath: string | null;
+  serverAddress: string | null;
+  serverPort: number | null;
+}
+
+export interface MigrationIdentityValidationOptions {
+  expectedServerAddresses?: readonly string[];
+  requireServerAddress?: boolean;
+}
+
+function nullableString(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value);
+}
+
+/**
+ * node-pg has no array parser registered for PostgreSQL name[] values, so
+ * current_schemas(false) arrives as the raw array literal string "{public}"
+ * unless the query casts it to text[]. Accept both the parsed array form and
+ * the raw literal form so the search path validation never silently drops the
+ * schema list.
+ */
+function parseSchemaList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((entry) => String(entry));
+  }
+  if (typeof value === 'string') {
+    const inner = value.trim().replace(/^\{/, '').replace(/\}$/, '');
+    if (!inner) return [];
+    return inner
+      .split(',')
+      .map((entry) => entry.trim().replace(/^"(.*)"$/, '$1'));
+  }
+  return [];
+}
+
+function normalizeServerAddress(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .split('%')[0] || value;
+}
+
+/**
+ * Supabase Session Pooler hostnames (for example
+ * aws-1-eu-west-1.pooler.supabase.com) terminate at a connection pooler, so
+ * inet_server_addr() reports the backend database server address, which can
+ * never match the pooler hostname's DNS records. Only hostnames inside
+ * Supabase-controlled pooler domains are treated as pooled; every other host
+ * keeps the strict backend-address vs DNS identity check.
+ */
+export function isSupabaseSessionPoolerHostname(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/\.$/, '');
+  return (
+    normalized.endsWith('.pooler.supabase.com') ||
+    normalized.endsWith('.pooler.supabase.co')
+  );
+}
+
+export async function inspectMigrationConnectionIdentity(
+  client: QueryExecutor,
+): Promise<MigrationConnectionIdentity> {
+  const result = await client.query<{
+    database: unknown;
+    current_user: unknown;
+    current_schema: unknown;
+    current_schemas: unknown;
+    search_path: unknown;
+    server_address: unknown;
+    server_port: unknown;
+  }>(`
+    SELECT
+      current_database() AS database,
+      current_user AS current_user,
+      current_schema() AS current_schema,
+      current_schemas(false)::text[] AS current_schemas,
+      current_setting('search_path') AS search_path,
+      inet_server_addr()::text AS server_address,
+      inet_server_port() AS server_port
+  `);
+  const row = result.rows[0];
+  if (!row) throw new Error('PostgreSQL connection identity returned no metadata.');
+  const rawPort = row.server_port === null || row.server_port === undefined
+    ? null
+    : Number(row.server_port);
+  return {
+    database: String(row.database ?? ''),
+    currentUser: String(row.current_user ?? ''),
+    currentSchema: nullableString(row.current_schema),
+    currentSchemas: parseSchemaList(row.current_schemas),
+    searchPath: nullableString(row.search_path),
+    serverAddress: nullableString(row.server_address),
+    serverPort: rawPort !== null && Number.isFinite(rawPort) ? rawPort : null,
+  };
+}
+
+export function validateMigrationConnectionIdentity(
+  identity: MigrationConnectionIdentity,
+  connectionUrl: string,
+  options: MigrationIdentityValidationOptions = {},
+): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(connectionUrl);
+  } catch {
+    throw new Error('Migration connection URL must be valid before identity verification.');
+  }
+  let expectedDatabase: string;
+  try {
+    expectedDatabase = decodeURIComponent(parsed.pathname.slice(1));
+  } catch {
+    throw new Error('Migration connection URL has an invalid database name.');
+  }
+  if (!expectedDatabase || identity.database !== expectedDatabase) {
+    throw new Error('Connected database does not match the configured migration target database.');
+  }
+  if (!identity.currentUser) {
+    throw new Error('Connected PostgreSQL user identity is unavailable.');
+  }
+  const expectedPort = Number(parsed.port || 5432);
+  if (identity.serverPort !== expectedPort) {
+    throw new Error('Connected PostgreSQL port does not match the configured migration target.');
+  }
+  if (identity.currentSchema !== 'public' || !identity.currentSchemas.includes('public')) {
+    throw new Error('Migration connection search_path must resolve to the public schema.');
+  }
+  if (options.requireServerAddress && !identity.serverAddress) {
+    throw new Error('Remote migration connection did not report a PostgreSQL server address.');
+  }
+  // Direct connections verify the backend address against the configured
+  // hostname's DNS records. Supabase Session Pooler connections are exempt:
+  // inet_server_addr() then reports the backend database server, which can
+  // never match pooler DNS. For pooled connections the endpoint identity is
+  // the configured hostname itself, pinned to DATABASE_EXPECTED_HOST by
+  // validateMigrationTarget before any connection and cryptographically
+  // verified by TLS verify-full, so the pooler domain cannot be spoofed
+  // without a valid provider certificate. Database, port, user, and
+  // search_path identity checks above still apply unchanged.
+  if (options.expectedServerAddresses && !isSupabaseSessionPoolerHostname(parsed.hostname)) {
+    const expectedAddresses = new Set(
+      options.expectedServerAddresses.map((address) => normalizeServerAddress(address)),
+    );
+    if (
+      !identity.serverAddress ||
+      !expectedAddresses.has(normalizeServerAddress(identity.serverAddress))
+    ) {
+      throw new Error('Connected PostgreSQL server address does not match the configured hostname.');
+    }
+  }
+}
+
+export async function resolveMigrationServerAddresses(
+  connectionUrl: string,
+): Promise<string[]> {
+  const parsed = new URL(connectionUrl);
+  const addresses = await lookup(parsed.hostname, { all: true, verbatim: true });
+  if (addresses.length === 0) {
+    throw new Error('Could not resolve the configured migration database hostname.');
+  }
+  return addresses.map((entry) => normalizeServerAddress(entry.address));
 }
 
 export function getPostgresHost(rawUrl: string | undefined): string | null {
@@ -102,7 +272,8 @@ export function parseMigrationCommandArgs(args: readonly string[]): MigrationCom
 
 export function validateMigrationTarget(
   target: MigrationTarget,
-  env: Record<string, string | undefined>
+  env: Record<string, string | undefined>,
+  connectionVariable = 'DATABASE_URL',
 ): MigrationTargetSummary {
   if (env.DEPLOYMENT_ENV?.trim().toLowerCase() !== target) {
     throw new Error(`DEPLOYMENT_ENV must match the explicit migration target "${target}".`);
@@ -110,17 +281,20 @@ export function validateMigrationTarget(
   if (env.DATABASE_TARGET?.trim().toLowerCase() !== target) {
     throw new Error(`DATABASE_TARGET must match the explicit migration target "${target}".`);
   }
+  if (target !== 'development' && env.NODE_ENV?.trim().toLowerCase() !== 'production') {
+    throw new Error(`NODE_ENV=production is required for ${target} migration commands.`);
+  }
 
-  const rawUrl = (env.DATABASE_URL || '').trim();
+  const rawUrl = (env[connectionVariable] || '').trim();
   if (!rawUrl || rawUrl === 'MY_DATABASE_URL' || rawUrl === 'CHANGE_ME') {
-    throw new Error('DATABASE_URL must be configured for the selected target.');
+    throw new Error(`${connectionVariable} must be configured for the selected target.`);
   }
 
   let databaseUrl: URL;
   try {
     databaseUrl = new URL(rawUrl);
   } catch {
-    throw new Error('DATABASE_URL must be a valid PostgreSQL connection URI.');
+    throw new Error(`${connectionVariable} must be a valid PostgreSQL connection URI.`);
   }
   if (
     (databaseUrl.protocol !== 'postgres:' && databaseUrl.protocol !== 'postgresql:') ||
@@ -128,7 +302,7 @@ export function validateMigrationTarget(
     !databaseUrl.pathname ||
     databaseUrl.pathname === '/'
   ) {
-    throw new Error('DATABASE_URL must identify a PostgreSQL host and database.');
+    throw new Error(`${connectionVariable} must identify a PostgreSQL host and database.`);
   }
 
   const sslMode = (
@@ -139,8 +313,7 @@ export function validateMigrationTarget(
   );
   if (
     (target !== 'development' || !isLocalHost) &&
-    sslMode !== 'verify-full' &&
-    sslMode !== 'verify-ca'
+    sslMode !== 'verify-full'
   ) {
     throw new Error('Remote migration targets require PG_SSL_MODE=verify-full.');
   }

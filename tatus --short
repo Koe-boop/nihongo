@@ -1,0 +1,69 @@
+warning: in the working copy of '.env.example', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of '.env.production.example', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of '.env.staging.example', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/deployment/production-hosting.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/deployment/render-staging-environment.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/operations/migration-safety.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/security/supabase-role-hardening.sql', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'package.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'public/service-worker.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'render.yaml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/postgresMigrations.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'server.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'server/auth/authMiddleware.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'server/auth/authRoutes.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'server/db/migrationSafety.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'server/db/migrations.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'server/db/postgres.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'server/youtubeSubtitleService.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/components/YouTubeSyncPlayer.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/services/aiArchitecture.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/services/listeningSubtitleWorkflow.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/utils/format.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/authSecurity.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/cloudFoundation.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/cloudSync.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/migrationSafety.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/youtubeMetadata.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/youtubeSubtitleRateLimit.test.ts', LF will be replaced by CRLF the next time Git touches it
+ .env.example                                       |  11 [32m+[m
+ .env.production.example                            |  20 [32m+[m[31m-[m
+ .env.staging.example                               |  11 [32m+[m[31m-[m
+ .gitignore                                         |   1 [32m+[m
+ android/.idea/misc.xml                             |   2 [32m+[m[31m-[m
+ docs/deployment/production-hosting.md              |   4 [32m+[m[31m-[m
+ docs/deployment/render-staging-environment.md      |   1 [32m+[m
+ docs/operations/migration-safety.md                |   6 [32m+[m[31m-[m
+ docs/security/supabase-role-hardening.sql          |  40 [32m+[m[31m-[m
+ package.json                                       |   2 [32m+[m
+ public/service-worker.js                           | 204 [32m++++[m[31m----[m
+ render.yaml                                        |  13 [32m+[m
+ scripts/postgresMigrations.ts                      |  92 [32m+++[m[31m-[m
+ server.ts                                          |  52 [32m+[m[31m-[m
+ server/auth/authMiddleware.ts                      |  42 [32m+[m[31m-[m
+ server/auth/authRoutes.ts                          |   2 [32m+[m
+ server/db/migrationSafety.ts                       | 187 [32m++++++[m[31m-[m
+ server/db/migrations.ts                            |  36 [32m+[m[31m-[m
+ .../migrations/001_initial_cloud_sync_schema.sql   | 114 [32m++[m[31m---[m
+ server/db/migrations/002_auth_and_sessions.sql     |  12 [32m+[m[31m-[m
+ server/db/migrations/003_cloud_sync_engine.sql     |  16 [32m+[m[31m-[m
+ server/db/migrations/004_media_reconciliation.sql  |   6 [32m+[m[31m-[m
+ server/db/migrations/005_shared_rate_limits.sql    |   8 [32m+[m[31m-[m
+ server/db/migrations/006_transcription_jobs.sql    |  12 [32m+[m[31m-[m
+ server/db/postgres.ts                              |  65 [32m++[m[31m-[m
+ server/youtubeSubtitleService.ts                   |  32 [32m+[m[31m-[m
+ src/components/YouTubeSyncPlayer.tsx               |  11 [32m+[m[31m-[m
+ src/features/listening/ListeningStudio.tsx         | 535 [32m+++++[m[31m----------------[m
+ src/features/subtitles/SubtitleStudio.tsx          |   7 [32m+[m[31m-[m
+ src/hooks/useNihongoStore.tsx                      |  79 [32m++[m[31m-[m
+ src/services/aiArchitecture.ts                     |  45 [32m+[m[31m-[m
+ src/services/listeningSubtitleWorkflow.ts          |   3 [32m+[m
+ src/utils/format.ts                                |  24 [32m+[m[31m-[m
+ tests/authSecurity.test.ts                         |   2 [32m+[m[31m-[m
+ tests/cloudFoundation.test.ts                      |  62 [32m++[m[31m-[m
+ tests/cloudSync.test.ts                            |   4 [32m+[m[31m-[m
+ tests/migrationSafety.test.ts                      | 283 [32m++++++++++[m[31m-[m
+ tests/youtubeMetadata.test.ts                      |  73 [32m++[m[31m-[m
+ tests/youtubeSubtitleRateLimit.test.ts             |  17 [32m+[m[31m-[m
+ 39 files changed, 1424 insertions(+), 712 deletions(-)

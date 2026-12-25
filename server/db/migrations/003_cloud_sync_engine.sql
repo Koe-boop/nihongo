@@ -5,8 +5,8 @@
 -- (`sync_media_objects`) without altering existing Backup/Restore or Prompt 4-5 tables.
 -- =============================================================================
 
-CREATE TABLE IF NOT EXISTS sync_entities (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.sync_entities (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   store_name TEXT NOT NULL CHECK (
     store_name IN (
       'userSettings',
@@ -37,14 +37,14 @@ CREATE TABLE IF NOT EXISTS sync_entities (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_entities_user_seq
-  ON sync_entities (user_id, server_seq);
+  ON public.sync_entities (user_id, server_seq);
 
 CREATE INDEX IF NOT EXISTS idx_sync_entities_user_store_updated
-  ON sync_entities (user_id, store_name, updated_at DESC);
+  ON public.sync_entities (user_id, store_name, updated_at DESC);
 
-CREATE TABLE IF NOT EXISTS sync_media_objects (
+CREATE TABLE IF NOT EXISTS public.sync_media_objects (
   id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   sha256_checksum TEXT NOT NULL,
   category TEXT NOT NULL CHECK (category IN ('audio-files', 'speaking-recordings')),
   file_name TEXT NOT NULL DEFAULT 'media.bin',
@@ -60,8 +60,8 @@ CREATE TABLE IF NOT EXISTS sync_media_objects (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_media_objects_user_sha_cat
-  ON sync_media_objects (user_id, sha256_checksum, category)
+  ON public.sync_media_objects (user_id, sha256_checksum, category)
   WHERE upload_status = 'uploaded';
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_media_objects_object_key
-  ON sync_media_objects (r2_object_key);
+  ON public.sync_media_objects (r2_object_key);

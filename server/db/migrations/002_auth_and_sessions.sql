@@ -4,14 +4,14 @@
 -- storage in auth_sessions. Never stores plaintext passwords or raw tokens.
 -- =============================================================================
 
-ALTER TABLE user_profiles
+ALTER TABLE public.user_profiles
   ADD COLUMN IF NOT EXISTS password_hash TEXT,
   ADD COLUMN IF NOT EXISTS password_updated_at TIMESTAMPTZ;
 
-CREATE TABLE IF NOT EXISTS auth_sessions (
+CREATE TABLE IF NOT EXISTS public.auth_sessions (
   id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
-  device_id TEXT REFERENCES devices(id) ON DELETE SET NULL,
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
+  device_id TEXT REFERENCES public.devices(id) ON DELETE SET NULL,
   token_hash TEXT NOT NULL UNIQUE,
   expires_at TIMESTAMPTZ NOT NULL,
   last_active_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -22,8 +22,8 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_expires
-  ON auth_sessions (user_id, expires_at DESC);
+  ON public.auth_sessions (user_id, expires_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_token_hash
-  ON auth_sessions (token_hash)
+  ON public.auth_sessions (token_hash)
   WHERE revoked_at IS NULL;

@@ -39,7 +39,6 @@ import { getApiUrl } from '../../utils/apiConfig';
 import {
   ExtractedVocabItem,
   extractVocabularyFromSentence,
-  fetchYouTubeMetadata,
 } from '../../services/aiArchitecture';
 import {
   JLPTLevel,
@@ -50,36 +49,10 @@ import { formatBytes, formatTime, parseYouTubeUrl, validateAudioFile } from '../
 import { findActiveSubtitleSentence } from '../../utils/subtitleSync';
 import { parseTranscriptImportFile, serializeTranscriptForEditing } from '../../utils/subtitleParser';
 import { addMissingTranscriptHiragana } from '../../services/transcriptHiragana';
-import {
-  ListeningSubtitleWorkflow,
-  ListeningSubtitleWorkflowError,
-  publicTranscriptFetch,
-  serializePreparedSubtitleTrack,
-  type ListeningSubtitleWorkflowStatus,
-  type ListeningSubtitleWorkflowDiagnostic,
-  type PreparedSubtitleTrack,
-} from '../../services/listeningSubtitleWorkflow';
-import {
-  createEmptySubtitleCue,
-  exportEditableSubtitlePreview,
-  parseEditableSubtitlePreview,
-  serializeEditableSubtitlePreview,
-  validateSubtitlePreview,
-  type EditableSubtitleCue,
-  type SubtitleSourceLanguage,
-} from '../../utils/subtitlePreview';
 import { LyricsPanel, renderSynchronizedJapanese } from './LyricsPanel';
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const JLPT_LEVELS: JLPTLevel[] = ['N5', 'N4', 'N3', 'N2', 'N1'];
-
-function logListeningSubtitleDiagnostic(event: ListeningSubtitleWorkflowDiagnostic): void {
-  console.warn(`[listening-subtitles] ${JSON.stringify({
-    stage: event.stage,
-    code: event.code,
-    elapsedMs: event.elapsedMs,
-  })}`);
-}
 
 interface VideoDetailPlayerProps {
   material: LearningMaterial;
@@ -117,9 +90,9 @@ function VideoDetailPlayer({
   }, [activeSentenceId]);
 
   return (
-    <section className="h-full min-h-0 w-full flex flex-col overflow-hidden bg-chrome text-stone-100">
-      <header className="shrink-0 flex items-center gap-3 border-b border-stone-800 px-[max(12px,env(safe-area-inset-right))] py-[max(12px,env(safe-area-inset-top))] sm:px-5">
-        <button type="button" onClick={onBack} aria-label="Back to Listening Studio" className="min-h-11 min-w-11 rounded-xl border-stone-700 bg-chrome hover:bg-chrome-2 inline-flex items-center justify-center"><ArrowLeft className="w-5 h-5" /></button>
+    <section className="h-full min-h-0 w-full flex flex-col overflow-hidden bg-surface text-text dark:bg-chrome dark:text-stone-100">
+      <header className="shrink-0 flex items-center gap-3 border-b border-line dark:border-stone-800 px-[max(12px,env(safe-area-inset-right))] py-[max(12px,env(safe-area-inset-top))] sm:px-5">
+        <button type="button" onClick={onBack} aria-label="Back to Listening Studio" className="min-h-11 min-w-11 rounded-xl border-line bg-surface hover:bg-surface-2 dark:border-stone-700 dark:bg-chrome dark:hover:bg-chrome-2 inline-flex items-center justify-center"><ArrowLeft className="w-5 h-5" /></button>
         <div className="min-w-0"><p className="text-[11px] font-medium text-accent">YouTube Listening</p><h1 className="truncate text-sm sm:text-base font-semibold">{material.title}</h1></div>
       </header>
       <div className="shrink-0 w-full max-w-4xl mx-auto px-2 py-2 sm:px-5 sm:py-4">
@@ -130,23 +103,24 @@ function VideoDetailPlayer({
           onReady={onReady}
           onTimeUpdate={onTimeUpdate}
           onPlayStateChange={onPlayStateChange}
+          followAppTheme
           className="!rounded-xl"
         />
-        {duration > 0 && <div className="px-1 pt-2"><input type="range" aria-label="Video progress" min={0} max={duration} step={0.25} value={Math.min(currentTime, duration)} onChange={(event) => onSeek(Number(event.target.value))} className="w-full accent-accent" /><div className="flex justify-between font-mono text-[11px] text-stone-400"><span>{formatTime(currentTime)}</span><span>{formatTime(duration)}</span></div></div>}
+        {duration > 0 && <div className="px-1 pt-2"><input type="range" aria-label="Video progress" min={0} max={duration} step={0.25} value={Math.min(currentTime, duration)} onChange={(event) => onSeek(Number(event.target.value))} className="w-full accent-accent" /><div className="flex justify-between font-mono text-[11px] text-text-muted dark:text-stone-400"><span>{formatTime(currentTime)}</span><span>{formatTime(duration)}</span></div></div>}
       </div>
-      <div className="shrink-0 flex items-center justify-between border-y border-stone-800 px-4 py-2 sm:px-5">
-        <h2 className="text-sm font-semibold">Transcript</h2><span className="text-xs text-stone-400">{orderedSentences.length} sentences</span>
+      <div className="shrink-0 flex items-center justify-between border-y border-line dark:border-stone-800 px-4 py-2 sm:px-5">
+        <h2 className="text-sm font-semibold">Transcript</h2><span className="text-xs text-text-muted dark:text-stone-400">{orderedSentences.length} sentences</span>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-5 sm:py-4">
         {orderedSentences.length ? <div className="mx-auto max-w-3xl space-y-2.5">{orderedSentences.map((sentence) => {
           const active = sentence.id === activeSentenceId;
-          return <button key={sentence.id} ref={(el) => { if (el) rowsRef.current.set(sentence.id, el); else rowsRef.current.delete(sentence.id); }} type="button" onClick={() => onSentenceClick(sentence)} disabled={sentence.startTime === null || !Number.isFinite(sentence.startTime)} className={`block w-full rounded-xl border p-3.5 text-left transition-colors disabled:cursor-default ${active ? 'border-accent bg-accent/10 ring-1 ring-accent/30' : 'border-stone-800 bg-chrome/70 hover:border-stone-700'}`}>
-            <div className="mb-2 text-[11px] font-mono text-stone-400">{sentence.startTime !== null ? formatTime(sentence.startTime) : 'Timestamp unavailable'}</div>
-            <p className="font-jp text-base sm:text-lg font-semibold leading-relaxed text-stone-100">{renderSynchronizedJapanese(sentence, active, currentTime)}</p>
+          return <button key={sentence.id} ref={(el) => { if (el) rowsRef.current.set(sentence.id, el); else rowsRef.current.delete(sentence.id); }} type="button" onClick={() => onSentenceClick(sentence)} disabled={sentence.startTime === null || !Number.isFinite(sentence.startTime)} className={`block w-full rounded-xl border p-3.5 text-left transition-colors disabled:cursor-default ${active ? 'border-accent bg-accent/10 ring-1 ring-accent/30' : 'border-line bg-surface hover:border-accent/40 dark:border-stone-800 dark:bg-chrome/70 dark:hover:border-stone-700'}`}>
+            <div className="mb-2 text-[11px] font-mono text-text-muted dark:text-stone-400">{sentence.startTime !== null ? formatTime(sentence.startTime) : 'Timestamp unavailable'}</div>
+            <p className="font-jp text-base sm:text-lg font-semibold leading-relaxed text-text dark:text-stone-100">{renderSynchronizedJapanese(sentence, active, currentTime)}</p>
             {sentence.hiragana && <p className="mt-1 font-jp text-sm leading-relaxed text-accent">{sentence.hiragana}</p>}
-            {sentence.burmese && <p className="mt-1.5 font-mm text-sm leading-relaxed text-stone-300">{sentence.burmese}</p>}
+            {sentence.burmese && <p className="mt-1.5 font-mm text-sm leading-relaxed text-text-muted dark:text-stone-300">{sentence.burmese}</p>}
           </button>;
-        })}</div> : <div className="mx-auto max-w-xl rounded-xl border-stone-800 bg-chrome/70 p-5 text-center text-sm text-stone-300">{material.transcriptStatus && material.transcriptStatus !== 'completed' ? 'Transcript is being prepared. It will appear here when ready.' : 'No transcript is available for this video yet.'}</div>}
+        })}</div> : <div className="mx-auto max-w-xl rounded-xl border-line bg-surface p-5 text-center text-sm text-text-muted dark:border-stone-800 dark:bg-chrome/70 dark:text-stone-300">{material.transcriptStatus && material.transcriptStatus !== 'completed' ? 'Transcript is being prepared. It will appear here when ready.' : 'No transcript is available for this video yet.'}</div>}
       </div>
     </section>
   );
@@ -179,255 +153,14 @@ export function ListeningStudio() {
 
   // Import panel state
   const [showImport, setShowImport] = useState(false);
-  const [importMode, setImportMode] = useState<'audio' | 'youtube' | 'youtube-subtitle' | 'tiktok'>('audio');
+  const [importMode, setImportMode] = useState<'audio' | 'youtube' | 'tiktok'>('audio');
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [linkInput, setLinkInput] = useState('');
-  const [subtitleText, setSubtitleText] = useState('');
-  const [subtitleFileName, setSubtitleFileName] = useState('pasted.txt');
-  const [subtitleLanguage, setSubtitleLanguage] = useState<SubtitleSourceLanguage>('ja');
-  const [subtitleCues, setSubtitleCues] = useState<EditableSubtitleCue[]>([]);
-  const [invalidSubtitleCueCount, setInvalidSubtitleCueCount] = useState(0);
-  const [subtitleExportFormat, setSubtitleExportFormat] = useState<'srt' | 'vtt'>('srt');
-  const [youtubeMetadata, setYoutubeMetadata] = useState<{ videoId: string; canonicalUrl: string; title: string | null } | null>(null);
-  const [youtubeWorkflowStatus, setYoutubeWorkflowStatus] = useState<ListeningSubtitleWorkflowStatus | null>(null);
-  const [youtubeWorkflowTracks, setYoutubeWorkflowTracks] = useState<PreparedSubtitleTrack[]>([]);
-  const youtubeWorkflowRef = useRef(new ListeningSubtitleWorkflow());
-  const [subtitleValidationError, setSubtitleValidationError] = useState<string | null>(null);
   const [customTitle, setCustomTitle] = useState('');
   const [importLevel, setImportLevel] = useState<JLPTLevel>('N4');
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const subtitleInputRef = useRef<HTMLInputElement | null>(null);
-  const youtubeSubtitleInputRef = useRef<HTMLInputElement | null>(null);
-
-  const subtitleValidationErrors = useMemo(
-    () => validateSubtitlePreview(subtitleCues, subtitleLanguage, invalidSubtitleCueCount),
-    [invalidSubtitleCueCount, subtitleCues, subtitleLanguage],
-  );
-  const subtitleExportText = useMemo(
-    () => subtitleValidationErrors.length === 0
-      ? exportEditableSubtitlePreview(subtitleCues, subtitleLanguage, subtitleExportFormat)
-      : '',
-    [subtitleCues, subtitleExportFormat, subtitleLanguage, subtitleValidationErrors.length],
-  );
-
-  const loadSubtitlePreview = (content: string, fileName: string, language: SubtitleSourceLanguage) => {
-    const preview = parseEditableSubtitlePreview(content, fileName, language);
-    setSubtitleCues(preview.cues);
-    setInvalidSubtitleCueCount(preview.invalidInputCount);
-  };
-
-  const handleSubtitleLanguageChange = (nextLanguage: SubtitleSourceLanguage) => {
-    setSubtitleCues((current) => current.map((cue) => {
-      const currentField = subtitleLanguage === 'ja' ? cue.japanese : cue.english;
-      const nextField = nextLanguage === 'ja' ? cue.japanese : cue.english;
-      if (nextField.trim() || !currentField.trim()) return cue;
-      return nextLanguage === 'ja'
-        ? { ...cue, japanese: currentField, english: '' }
-        : { ...cue, japanese: '', english: currentField };
-    }));
-    setSubtitleLanguage(nextLanguage);
-  };
-
-  const updateSubtitleCue = (cueId: string, patch: Partial<EditableSubtitleCue>) => {
-    setSubtitleCues((current) => current.map((cue) => cue.id === cueId ? { ...cue, ...patch } : cue));
-  };
-
-  const addSubtitleCue = () => {
-    const id = `cue-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    setSubtitleCues((current) => [...current, createEmptySubtitleCue(id)]);
-  };
-
-  const handleDownloadSubtitleExport = (format: 'srt' | 'vtt') => {
-    if (subtitleValidationErrors.length > 0 || !subtitleCues.length) return;
-    const content = exportEditableSubtitlePreview(subtitleCues, subtitleLanguage, format);
-    const blob = new Blob([content], { type: `${format === 'vtt' ? 'text/vtt' : 'application/x-subrip'};charset=utf-8` });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `subtitles.${format}`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleCheckYoutubeMetadata = async () => {
-    setSubtitleValidationError(null);
-    setYoutubeMetadata(null);
-    const parsedUrl = parseYouTubeUrl(linkInput);
-    if (!parsedUrl.valid || !parsedUrl.canonicalUrl) {
-      setSubtitleValidationError(parsedUrl.error || 'Enter a valid YouTube URL.');
-      return;
-    }
-    setIsImporting(true);
-    try {
-      const metadata = await fetchYouTubeMetadata(parsedUrl.canonicalUrl, logListeningSubtitleDiagnostic);
-      setYoutubeMetadata(metadata);
-    } catch (error) {
-      setSubtitleValidationError(error instanceof Error ? error.message : 'Could not retrieve YouTube metadata.');
-    } finally {
-      setIsImporting(false);
-    }
-  };
-
-  const runYoutubeSubtitleWorkflow = async (
-    metadata: { videoId: string; canonicalUrl: string; title: string | null },
-    title: string,
-  ) => {
-    setYoutubeWorkflowTracks([]);
-    setYoutubeWorkflowStatus(null);
-    const existingForVideo = materials.filter(
-      (material) => material.sourceType === 'youtube' && material.videoId === metadata.videoId,
-    );
-    const existingWithTranscript = existingForVideo.find((material) =>
-      transcripts.some((transcript) => transcript.materialId === material.id),
-    );
-    const hasIncompleteTranslation = existingForVideo.some((material) =>
-      transcripts.some((transcript) =>
-        transcript.materialId === material.id &&
-        transcript.sentences.some((sentence) => !sentence.burmese?.trim()),
-      ),
-    );
-    if (existingWithTranscript && !hasIncompleteTranslation) {
-      const preferred = existingForVideo.find((material) =>
-        transcripts.some((transcript) => transcript.materialId === material.id && transcript.language === 'ja'),
-      ) ?? existingWithTranscript;
-      setSelectedMaterialId(preferred.id);
-      setYoutubeWorkflowStatus({ stage: 'completed', message: 'Existing transcript opened without changes.' });
-      pushToast({
-        type: 'info',
-        title: 'YouTube video already in Listening Studio',
-        description: 'Opened the existing item without changing its data.',
-      });
-      return;
-    }
-
-    const updateWorkflowPreview = (track: PreparedSubtitleTrack) => {
-      setYoutubeWorkflowTracks((current) => [
-        ...current.filter((item) => item.language !== track.language),
-        track,
-      ].sort((a, b) => a.language === b.language ? 0 : a.language === 'ja' ? -1 : 1));
-    };
-
-    setYoutubeWorkflowStatus({ stage: 'extracting', message: 'Extracting Japanese and English subtitles…' });
-    try {
-      const result = await youtubeWorkflowRef.current.process({
-        url: metadata.canonicalUrl,
-        fetchFn: publicTranscriptFetch,
-        onStatus: setYoutubeWorkflowStatus,
-        onTrackReady: updateWorkflowPreview,
-        onTrackUpdate: (update) => updateWorkflowPreview(update.track),
-        onDiagnostic: logListeningSubtitleDiagnostic,
-      });
-      const imported: Array<{ material: LearningMaterial; language: 'ja' | 'en' }> = [];
-      const baseTitle = title.trim() || metadata.title || 'YouTube Study Clip';
-      let existingIndex = 0;
-
-      for (const track of result.tracks) {
-        let material = existingIndex < existingForVideo.length ? existingForVideo[existingIndex++] : null;
-        let created = false;
-        if (!material) {
-          const trackTitle = result.tracks.length > 1
-            ? `${baseTitle} — ${track.language === 'ja' ? 'Japanese' : 'English'}`
-            : baseTitle;
-          material = await importExternalLink(
-            'youtube',
-            metadata.canonicalUrl,
-            trackTitle,
-            importLevel,
-            { suppressSuccessToast: true, videoTitle: metadata.title },
-          );
-          created = Boolean(material);
-        }
-        if (!material) throw new Error('Unable to create a Listening material for the extracted subtitles.');
-
-        try {
-          const content = serializePreparedSubtitleTrack(track);
-          if (new Blob([content]).size > 2 * 1024 * 1024) {
-            throw new Error('Extracted subtitle content exceeds the 2 MB import limit.');
-          }
-          const saved = await importSubtitleFileForMaterial(
-            material.id,
-            new File([content], `youtube-${track.language}.srt`),
-            track.language,
-            undefined,
-            { generateHiragana: false },
-          );
-          if (!saved) throw new Error('The extracted subtitles could not be saved. Original source data was left unchanged.');
-        } catch (error) {
-          if (created) await deleteMaterial(material.id).catch(() => undefined);
-          throw error;
-        }
-        imported.push({ material, language: track.language });
-      }
-
-      const preferred = imported.find((item) => item.language === 'ja') ?? imported[0];
-      if (preferred) setSelectedMaterialId(preferred.material.id);
-      const translationError = result.tracks.find((track) => track.translationError)?.translationError ?? null;
-      const extractionError = result.errors[0] ?? null;
-      const hiraganaWarning = result.tracks.find((track) => track.hiraganaWarning)?.hiraganaWarning ?? null;
-      const hasWarning = Boolean(translationError || extractionError || hiraganaWarning);
-      const isPartial = hasWarning || result.missingLanguages.length > 0;
-      let message: string;
-      if (translationError) {
-        message = `${translationError.message} Extracted source cues and timestamps were preserved.`;
-      } else if (result.missingLanguages.length === 1 && result.tracks.length === 1) {
-        message = `Only ${result.tracks[0].language === 'ja' ? 'Japanese' : 'English'} subtitles are available.`;
-      } else if (extractionError) {
-        message = `${extractionError.message} Available source cues were preserved.`;
-      } else if (hiraganaWarning) {
-        message = `${hiraganaWarning} Japanese source cues were preserved.`;
-      } else if (result.tracks.length === 2) {
-        message = 'Japanese and English translations completed.';
-      } else {
-        message = 'Subtitle translation completed.';
-      }
-      const timingSummary = `Extraction ${Math.round(result.timings.extractionMs)} ms; Hiragana ${Math.round(result.timings.hiraganaMs)} ms; translation ${Math.round(result.timings.translationMs)} ms; total ${Math.round(result.timings.totalMs)} ms.`;
-      setYoutubeWorkflowStatus({ stage: isPartial ? 'partial' : 'completed', message: `${message} ${timingSummary}` });
-      pushToast({
-        type: hasWarning ? 'warning' : 'success',
-        title: hasWarning ? 'Subtitles saved with warnings' : 'YouTube subtitles imported',
-        description: `${message} ${timingSummary}`,
-      });
-    } catch (error) {
-      if (!(error instanceof ListeningSubtitleWorkflowError) || error.code !== 'NO_USABLE_SUBTITLES') {
-        setYoutubeWorkflowStatus({
-          stage: 'error',
-          message: error instanceof Error ? error.message : 'The YouTube subtitle workflow failed.',
-        });
-      }
-      throw error;
-    }
-  };
-
-  const handleImportYoutubeVideo = async () => {
-    if (isImporting || !youtubeMetadata) return;
-    const parsedUrl = parseYouTubeUrl(linkInput);
-    if (!parsedUrl.valid || parsedUrl.videoId !== youtubeMetadata.videoId) {
-      setYoutubeMetadata(null);
-      setSubtitleValidationError('The YouTube URL changed. Check the video metadata again before importing.');
-      return;
-    }
-
-    setSubtitleValidationError(null);
-    setIsImporting(true);
-    try {
-      await runYoutubeSubtitleWorkflow(youtubeMetadata, customTitle);
-      setLinkInput('');
-      setYoutubeMetadata(null);
-      setCustomTitle('');
-      setShowImport(false);
-    } catch (error) {
-      pushToast({
-        type: 'error',
-        title: 'YouTube subtitle import failed',
-        description: error instanceof Error ? error.message : 'Please check the video and retry.',
-      });
-    } finally {
-      setIsImporting(false);
-    }
-  };
 
   // Delete confirmation
   const [materialToDelete, setMaterialToDelete] = useState<LearningMaterial | null>(null);
@@ -598,9 +331,36 @@ export function ListeningStudio() {
     if (!subtitleTransfer || isSavingSubtitleTransfer) return;
     setIsSavingSubtitleTransfer(true);
     try {
-      let target = activeMaterial;
-      if (saveAsNew || !target) target = await createTranscriptMaterial(subtitleTransfer.fileName.replace(/\.(srt|vtt)$/i, ''));
+      const fallbackTitle = subtitleTransfer.fileName.replace(/\.(srt|vtt|txt)$/i, '');
+      let target: LearningMaterial | null = activeMaterial;
+      if (saveAsNew || !target) {
+        if (saveAsNew) target = null;
+        const video = subtitleTransfer.video;
+        if (video?.sourceType === 'youtube') {
+          const existing = !saveAsNew
+            ? materials.find((item) => item.sourceType === 'youtube' && item.videoId === video.videoId)
+            : undefined;
+          if (existing && transcripts.some((transcript) => transcript.materialId === existing.id)) {
+            setSelectedMaterialId(existing.id);
+            pushToast({ type: 'info', title: 'YouTube transcript already available', description: 'The existing Listening item was opened without creating a duplicate.' });
+            return;
+          }
+          target = existing ?? await importExternalLink(
+            'youtube',
+            video.url,
+            video.title || fallbackTitle,
+            activeMaterial?.level ?? 'N4',
+            {
+              suppressSuccessToast: true,
+              allowDuplicate: saveAsNew,
+              ...(video.title ? { videoTitle: video.title } : {}),
+            },
+          ) ?? null;
+        }
+        if (!target) target = await createTranscriptMaterial(fallbackTitle);
+      }
       if (!target) return;
+      setSelectedMaterialId(target.id);
       const file = new File([transcriptDraft], subtitleTransfer.fileName, { type: subtitleTransfer.fileName.toLowerCase().endsWith('.vtt') ? 'text/vtt' : 'application/x-subrip' });
       const saved = await importSubtitleFileForMaterial(target.id, file, transcriptLanguage, subtitleTransfer.id);
       if (saved) {
@@ -814,53 +574,24 @@ export function ListeningStudio() {
         }
       } else if (importMode === 'youtube') {
         const parsedUrl = parseYouTubeUrl(linkInput);
-        if (!parsedUrl.valid || !parsedUrl.canonicalUrl) {
+        const videoId = parsedUrl.videoId;
+        const canonicalUrl = parsedUrl.canonicalUrl;
+        if (!parsedUrl.valid || !canonicalUrl || !videoId) {
           throw new Error(parsedUrl.error || 'Enter a valid YouTube URL.');
         }
-        const metadata = youtubeMetadata?.canonicalUrl === parsedUrl.canonicalUrl
-          ? youtubeMetadata
-          : await fetchYouTubeMetadata(parsedUrl.canonicalUrl, logListeningSubtitleDiagnostic);
-        await runYoutubeSubtitleWorkflow(metadata, customTitle);
+        const existing = materials.find(
+          (material) => material.sourceType === 'youtube' && material.videoId === videoId,
+        );
+        if (existing) {
+          selectMaterial(existing);
+          pushToast({ type: 'info', title: 'YouTube video already in library', description: 'Opened the existing video without creating a duplicate.' });
+        } else {
+          const created = await importExternalLink('youtube', canonicalUrl, customTitle, importLevel);
+          if (!created) return;
+        }
         setLinkInput('');
-        setYoutubeMetadata(null);
         setCustomTitle('');
         setShowImport(false);
-      } else if (importMode === 'youtube-subtitle') {
-        if (!youtubeMetadata) throw new Error('Validate a YouTube URL before importing subtitles.');
-        const confirmedVideo = parseYouTubeUrl(youtubeMetadata.canonicalUrl);
-        if (!youtubeMetadata.videoId || !confirmedVideo.valid || confirmedVideo.videoId !== youtubeMetadata.videoId) {
-          throw new Error('The confirmed YouTube video identifier is missing or does not match its source URL.');
-        }
-        if (!subtitleCues.length) throw new Error('Add at least one valid subtitle cue before importing.');
-        if (subtitleValidationErrors.length) throw new Error(subtitleValidationErrors.map((error) => error.message).join(' '));
-        const editedContent = serializeEditableSubtitlePreview(subtitleCues, subtitleLanguage, subtitleExportFormat);
-        if (new Blob([editedContent]).size > 2 * 1024 * 1024) throw new Error('Edited subtitle content exceeds the 2 MB limit.');
-        let target = materials.find((item) => item.sourceType === 'youtube' && item.videoId === youtubeMetadata.videoId);
-        if (target && transcripts.some((transcript) => transcript.materialId === target!.id)) {
-          setSelectedMaterialId(target.id);
-          throw new Error('This YouTube item already has a transcript. Existing data was left unchanged.');
-        }
-        const createdNewMaterial = !target;
-        if (!target) target = await importExternalLink('youtube', youtubeMetadata.canonicalUrl, customTitle, importLevel, {
-          suppressSuccessToast: true,
-          videoTitle: youtubeMetadata.title,
-        }) ?? undefined;
-        if (!target) throw new Error('Unable to save the YouTube item. Check the URL and retry.');
-        setSelectedMaterialId(target.id);
-        const hash = Array.from(editedContent).reduce((value, char) => Math.imul(value ^ char.charCodeAt(0), 16777619), 2166136261) >>> 0;
-        const finalFileName = `subtitle-preview.${subtitleExportFormat}`;
-        const saved = await importSubtitleFileForMaterial(
-          target.id,
-          new File([editedContent], finalFileName),
-          subtitleLanguage,
-          `youtube:${youtubeMetadata.videoId}:${hash.toString(36)}`,
-          { generateHiragana: false },
-        );
-        if (!saved) {
-          if (createdNewMaterial) await deleteMaterial(target.id);
-          throw new Error('Could not save the subtitle transcript. The new YouTube item was removed; correct the subtitle input and retry.');
-        }
-        setLinkInput(''); setSubtitleText(''); setSubtitleCues([]); setInvalidSubtitleCueCount(0); setYoutubeMetadata(null); setCustomTitle(''); setShowImport(false);
       } else {
         const created = await importExternalLink(importMode, linkInput, customTitle, importLevel);
         if (created) {
@@ -942,7 +673,7 @@ export function ListeningStudio() {
 
   if (detailPlayerOpen && activeMaterial?.sourceType === 'youtube' && youtubeVideoId) {
     return (
-      <div className="fixed inset-0 z-[100] h-[100dvh] w-screen overflow-hidden bg-chrome">
+      <div className="fixed inset-0 z-[100] h-[100dvh] w-screen overflow-hidden bg-base dark:bg-chrome">
         <VideoDetailPlayer
           key={activeMaterial.id}
           material={activeMaterial}
@@ -1013,11 +744,7 @@ export function ListeningStudio() {
 
           <button
             type="button"
-            onClick={() => {
-              setYoutubeWorkflowTracks([]);
-              setYoutubeWorkflowStatus(null);
-              setShowImport(true);
-            }}
+            onClick={() => setShowImport(true)}
             className="min-h-[34px] sm:min-h-[40px] inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-1 sm:py-2 rounded-xl bg-accent hover:bg-accent-strong text-on-accent hover:text-white dark:hover:text-on-accent shadow-sm transition-colors whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -1525,6 +1252,9 @@ export function ListeningStudio() {
               ) : (
                 materials.map((mat) => {
                   const isSelected = activeMaterial?.id === mat.id;
+                  const thumbnailUrl = mat.sourceType === 'youtube' && mat.videoId
+                    ? `https://i.ytimg.com/vi/${mat.videoId}/hqdefault.jpg`
+                    : null;
                   const statusLabel =
                     mat.transcriptStatus === 'completed'
                       ? 'Synced'
@@ -1547,22 +1277,27 @@ export function ListeningStudio() {
                       <button
                         type="button"
                         onClick={() => selectMaterial(mat)}
-                        className="flex-1 min-w-0 text-left space-y-0.5"
+                        className="flex-1 min-w-0 text-left flex items-center gap-3"
                       >
-                        <p
-                          className={`text-xs sm:text-sm font-semibold truncate ${
-                            isSelected
-                              ? 'text-accent-strong dark:text-accent'
-                              : 'text-text'
-                          }`}
-                        >
-                          {mat.title}
-                        </p>
-                        <p className="text-[11px] text-text-muted truncate">
-                          {mat.sourceLabel} · {mat.level}
-                          {mat.durationSeconds > 0 ? ` · ${formatTime(mat.durationSeconds)}` : ''}
-                          {statusLabel ? ` · ${statusLabel}` : ''}
-                        </p>
+                        {thumbnailUrl && (
+                          <img src={thumbnailUrl} alt={`${mat.title} thumbnail`} loading="lazy" className="w-20 h-12 rounded-lg object-cover bg-surface-2 shrink-0" />
+                        )}
+                        <div className="min-w-0 space-y-0.5">
+                          <p
+                            className={`text-xs sm:text-sm font-semibold truncate ${
+                              isSelected
+                                ? 'text-accent-strong dark:text-accent'
+                                : 'text-text'
+                            }`}
+                          >
+                            {mat.title}
+                          </p>
+                          <p className="text-[11px] text-text-muted truncate">
+                            {mat.sourceLabel} · {mat.level}
+                            {mat.durationSeconds > 0 ? ` · ${formatTime(mat.durationSeconds)}` : ''}
+                            {statusLabel ? ` · ${statusLabel}` : ''}
+                          </p>
+                        </div>
                       </button>
 
                       <button
@@ -1829,6 +1564,9 @@ export function ListeningStudio() {
               ) : (
                 materials.map((mat) => {
                   const isSelected = activeMaterial?.id === mat.id;
+                  const thumbnailUrl = mat.sourceType === 'youtube' && mat.videoId
+                    ? `https://i.ytimg.com/vi/${mat.videoId}/hqdefault.jpg`
+                    : null;
                   return (
                     <div
                       key={mat.id}
@@ -1844,21 +1582,26 @@ export function ListeningStudio() {
                           selectMaterial(mat);
                           setShowMobileLibrary(false);
                         }}
-                        className="flex-1 min-w-0 text-left space-y-1"
+                        className="flex-1 min-w-0 text-left flex items-center gap-3"
                       >
-                        <p
-                          className={`text-sm font-semibold truncate ${
-                            isSelected
-                              ? 'text-accent-strong dark:text-accent'
-                              : 'text-text'
-                          }`}
-                        >
-                          {mat.title}
-                        </p>
-                        <p className="text-xs text-text-muted truncate">
-                          {mat.sourceLabel} · {mat.level}
-                          {mat.durationSeconds > 0 ? ` · ${formatTime(mat.durationSeconds)}` : ''}
-                        </p>
+                        {thumbnailUrl && (
+                          <img src={thumbnailUrl} alt={`${mat.title} thumbnail`} loading="lazy" className="w-24 h-14 rounded-lg object-cover bg-surface-2 shrink-0" />
+                        )}
+                        <div className="min-w-0 space-y-1">
+                          <p
+                            className={`text-sm font-semibold truncate ${
+                              isSelected
+                                ? 'text-accent-strong dark:text-accent'
+                                : 'text-text'
+                            }`}
+                          >
+                            {mat.title}
+                          </p>
+                          <p className="text-xs text-text-muted truncate">
+                            {mat.sourceLabel} · {mat.level}
+                            {mat.durationSeconds > 0 ? ` · ${formatTime(mat.durationSeconds)}` : ''}
+                          </p>
+                        </div>
                       </button>
 
                       <button
@@ -1893,15 +1636,14 @@ export function ListeningStudio() {
                   Import Learning Material
                 </h2>
                 <p className="text-xs text-text-muted mt-0.5">
-                  Uploaded media is stored locally and automatically transcribed into synced Japanese &amp; Burmese sentences.
+                  Import media or add a YouTube video. Subtitles can be added separately.
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-surface-2 border border-line">
                   {[
                     { id: 'audio' as const, label: 'Audio / Video' },
-                    { id: 'youtube' as const, label: 'YouTube' },
-                    { id: 'youtube-subtitle' as const, label: 'YouTube + Subtitles' },
+                    { id: 'youtube' as const, label: 'YouTube Video' },
                     { id: 'tiktok' as const, label: 'TikTok' },
                   ].map((tab) => (
                     <button
@@ -1934,35 +1676,6 @@ export function ListeningStudio() {
             </div>
 
             <form onSubmit={handleConfirmImport} className="space-y-4">
-              {youtubeWorkflowStatus && (
-                <div role="status" className={`rounded-lg border px-3 py-2 text-xs ${youtubeWorkflowStatus.stage === 'error' || youtubeWorkflowStatus.stage === 'no-subtitles' ? 'border-danger/40 bg-danger-soft text-danger' : youtubeWorkflowStatus.stage === 'partial' ? 'border-warning/40 bg-warning-soft text-warning' : 'border-accent/40 bg-accent/10 text-accent-strong dark:text-accent'}`}>
-                  {youtubeWorkflowStatus.message}
-                </div>
-              )}
-              {(importMode === 'youtube' || importMode === 'youtube-subtitle') && youtubeWorkflowTracks.length > 0 && (
-                <section aria-label="YouTube subtitle preview" className="rounded-xl border-stone-700 bg-chrome/60 p-3">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold text-stone-100">Subtitle preview</h3>
-                    <p className="text-[11px] text-stone-400">Original cues stay visible while translated batches arrive.</p>
-                  </div>
-                  <div className="max-h-72 space-y-3 overflow-y-auto [content-visibility:auto] [contain-intrinsic-size:auto_80px]">
-                    {youtubeWorkflowTracks.map((track) => (
-                      <div key={track.language}>
-                        <p className="mb-1 text-[11px] font-semibold text-accent">
-                          {track.language === 'ja' ? 'Japanese' : 'English'} · {track.translatedCueCount}/{track.cues.length} translated
-                        </p>
-                        {track.cues.map((cue) => (
-                          <div key={cue.id} className="mb-2 rounded-lg bg-chrome/80 p-2 last:mb-0">
-                            <p className="font-jp text-sm text-stone-100">{(track.language === 'ja' ? cue.japanese : cue.english) || cue.sourceText}</p>
-                            {track.language === 'ja' && cue.hiragana && <p className="mt-1 font-jp text-xs text-accent">{cue.hiragana}</p>}
-                            {cue.burmese && <p className="mt-1 font-mm text-xs text-stone-300">{cue.burmese}</p>}
-                          </div>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
               {importMode === 'audio' ? (
                 <div className="space-y-3">
                   <input
@@ -2010,11 +1723,7 @@ export function ListeningStudio() {
                         type="url"
                         required
                         value={linkInput}
-                        onChange={(e) => {
-                          setLinkInput(e.target.value);
-                          setYoutubeMetadata(null);
-                          setSubtitleValidationError(null);
-                        }}
+                        onChange={(e) => setLinkInput(e.target.value)}
                         placeholder={
                           importMode !== 'tiktok'
                             ? 'https://www.youtube.com/watch?v=...'
@@ -2028,40 +1737,12 @@ export function ListeningStudio() {
                     <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-accent-strong dark:text-accent" />
                     <span>
                       {importMode !== 'tiktok'
-                        ? 'Supports youtube.com/watch?v=, youtu.be/, and youtube.com/shorts/. Uses the official YouTube Player API—upload .SRT, .VTT, or .TXT transcripts after importing.'
+                        ? 'Supports youtube.com/watch?v=, youtu.be/, and youtube.com/shorts/. Adds the video to your library without extracting subtitles. Add SRT, VTT, or TXT subtitles later.'
                         : 'Uses the official TikTok embed player. Audio files are never downloaded or extracted from external platforms.'}
                     </span>
                   </p>
                 </div>
               )}
-
-              {importMode === 'youtube-subtitle' && <div className="space-y-3 rounded-xl border-line p-3">
-                <button type="button" disabled={!linkInput.trim() || isImporting} onClick={() => void handleCheckYoutubeMetadata()} className="rounded-lg bg-surface-2 px-3 py-2 text-xs font-semibold text-text hover:bg-line disabled:opacity-50">{isImporting ? 'Checking video…' : 'Check video metadata'}</button>
-                {youtubeMetadata && <div className="flex flex-col gap-3 rounded-lg bg-accent/10 p-3 text-xs sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><p className="font-semibold">{youtubeMetadata.title || 'YouTube video'}</p><p className="break-all text-text-muted">{youtubeMetadata.canonicalUrl}</p><p className="text-text-muted">ID {youtubeMetadata.videoId}. Metadata does not confirm captions are available.</p></div><button type="button" disabled={isImporting} onClick={() => void handleImportYoutubeVideo()} className="min-h-11 shrink-0 rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white dark:text-stone-950 disabled:opacity-50">{isImporting ? 'Working…' : 'Extract & Translate'}</button></div>}
-                {subtitleValidationError && <p role="alert" className="text-xs text-danger">{subtitleValidationError}</p>}
-                <div className="flex flex-wrap items-end gap-3">
-                  <label className="min-w-40 flex-1 space-y-1 text-xs"><span>Subtitle source language</span><select aria-label="Subtitle source language" value={subtitleLanguage} onChange={(event) => handleSubtitleLanguageChange(event.target.value as SubtitleSourceLanguage)} className="w-full rounded-lg border-stone-600 bg-chrome px-3 py-2 text-stone-100"><option value="ja">Japanese</option><option value="en">English</option></select></label>
-                  <button type="button" onClick={() => youtubeSubtitleInputRef.current?.click()} className="rounded-lg border-line px-3 py-2 text-xs">Upload SRT / VTT / timestamped TXT</button>
-                  <input ref={youtubeSubtitleInputRef} type="file" accept=".srt,.vtt,.txt" className="hidden" onChange={async (event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (!file) return; setSubtitleValidationError(null); if (!/\.(srt|vtt|txt)$/i.test(file.name)) { setSubtitleValidationError('Unsupported format. Choose SRT, VTT, or timestamped TXT.'); return; } if (file.size > 2 * 1024 * 1024) { setSubtitleValidationError('Subtitle file exceeds the 2 MB limit.'); return; } try { const content = await file.text(); if (!content.trim()) throw new Error('Subtitle file is empty.'); setSubtitleText(content); setSubtitleFileName(file.name); loadSubtitlePreview(content, file.name, subtitleLanguage); } catch (error) { setSubtitleValidationError(error instanceof Error ? error.message : 'Could not read subtitle file.'); } }} />
-                </div>
-                <textarea aria-label="Paste timestamped subtitle text" value={subtitleText} onChange={(event) => { const content = event.target.value; setSubtitleText(content); setSubtitleFileName('pasted.txt'); setSubtitleValidationError(null); loadSubtitlePreview(content, 'pasted.txt', subtitleLanguage); }} placeholder="Paste timestamped SRT or VTT content…" className="min-h-28 w-full rounded-lg border-stone-700 bg-chrome p-3 font-mono text-xs text-stone-100" />
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>{subtitleCues.length} cues · {subtitleFileName} · edits are retained while exporting</span><button type="button" onClick={addSubtitleCue} className="rounded-lg border-accent/40 px-3 py-2 font-semibold text-accent-strong dark:text-accent">Add cue</button></div>
-                <div className="max-h-[32rem] space-y-3 overflow-auto rounded-lg border-line p-3">
-                  {subtitleCues.map((cue, index) => <div key={cue.id} className="space-y-2 rounded-lg border-line p-3">
-                    <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold">Cue {index + 1}</p><button type="button" aria-label={`Delete cue ${index + 1}`} onClick={() => setSubtitleCues((current) => current.filter((item) => item.id !== cue.id))} className="rounded-md border-danger/40 px-2 py-1 text-xs text-danger">Delete cue</button></div>
-                    <div className="grid grid-cols-2 gap-2"><label className="space-y-1 text-xs">Start (seconds)<input aria-label={`Cue ${index + 1} start time`} type="number" min="0" step="0.001" value={cue.startTime} onChange={(event) => updateSubtitleCue(cue.id, { startTime: event.target.value })} className="w-full rounded-md border-stone-700 bg-chrome p-2 text-stone-100" /></label><label className="space-y-1 text-xs">End (seconds)<input aria-label={`Cue ${index + 1} end time`} type="number" min="0" step="0.001" value={cue.endTime} onChange={(event) => updateSubtitleCue(cue.id, { endTime: event.target.value })} className="w-full rounded-md border-stone-700 bg-chrome p-2 text-stone-100" /></label></div>
-                    <label className="block space-y-1 text-xs">{subtitleLanguage === 'ja' ? 'Japanese subtitle text' : 'English subtitle text'}<textarea aria-label={`Cue ${index + 1} subtitle text`} value={subtitleLanguage === 'ja' ? cue.japanese : cue.english} onChange={(event) => updateSubtitleCue(cue.id, subtitleLanguage === 'ja' ? { japanese: event.target.value } : { english: event.target.value })} className="min-h-16 w-full rounded-md border-stone-700 bg-chrome p-2 text-stone-100 text-sm" /></label>
-                    {cue.hiragana && <p className="font-jp text-xs text-accent-strong dark:text-accent">Hiragana: {cue.hiragana}</p>}
-                    <label className="block space-y-1 text-xs">Burmese (optional; no translation is generated)<textarea aria-label={`Cue ${index + 1} Burmese text`} value={cue.burmese} onChange={(event) => updateSubtitleCue(cue.id, { burmese: event.target.value })} className="min-h-14 w-full rounded-md border-stone-700 bg-chrome p-2 text-stone-100 text-sm" /></label>
-                  </div>)}
-                  {!subtitleCues.length && <p className="text-xs text-text-muted">No cues parsed yet. Paste or upload timestamped subtitles, or add a cue.</p>}
-                </div>
-                {subtitleValidationErrors.length > 0 && <ul role="alert" className="space-y-1 rounded-lg border border-danger/40 bg-danger-soft p-3 text-xs text-danger">{subtitleValidationErrors.map((error, index) => <li key={`${error.cueId ?? 'general'}-${index}`}>{error.cueId ? `${subtitleCues.findIndex((cue) => cue.id === error.cueId) + 1}. ` : ''}{error.message}</li>)}</ul>}
-                <div className="space-y-2 rounded-lg border-line p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><label className="flex items-center gap-2 text-xs">Export preview<select aria-label="Subtitle export format" value={subtitleExportFormat} onChange={(event) => setSubtitleExportFormat(event.target.value as 'srt' | 'vtt')} className="rounded-md border-stone-600 bg-chrome px-2 py-1 text-stone-100"><option value="srt">SRT</option><option value="vtt">VTT</option></select></label><button type="button" disabled={!subtitleExportText} onClick={() => handleDownloadSubtitleExport(subtitleExportFormat)} className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent disabled:opacity-50">Download {subtitleExportFormat.toUpperCase()}</button></div>
-                  <pre aria-label={`${subtitleExportFormat.toUpperCase()} subtitle export preview`} className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-chrome p-3 text-xs text-stone-100">{subtitleExportText || 'Fix cue validation errors to preview and export subtitles.'}</pre>
-                </div>
-              </div>}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <label className="sm:col-span-2 block space-y-1.5">
@@ -2109,10 +1790,10 @@ export function ListeningStudio() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isImporting || (importMode === 'youtube-subtitle' && (!youtubeMetadata || !subtitleCues.length || subtitleValidationErrors.length > 0))}
+                  disabled={isImporting}
                   className="min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold bg-accent hover:bg-accent-strong disabled:opacity-60 text-on-accent hover:text-white dark:hover:text-on-accent"
                 >
-                  {isImporting ? 'Working…' : importMode === 'youtube-subtitle' ? 'Confirm & Import Transcript' : importMode === 'youtube' ? 'Extract & Translate' : 'Import & Transcribe'}
+                  {isImporting ? 'Working…' : importMode === 'youtube' ? 'Add Video' : 'Import & Transcribe'}
                 </button>
               </div>
             </form>

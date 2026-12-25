@@ -6,14 +6,14 @@
 -- in Cloudflare R2; PostgreSQL stores metadata, checksums, and R2 object keys.
 -- =============================================================================
 
-CREATE TABLE IF NOT EXISTS schema_migrations (
+CREATE TABLE IF NOT EXISTS public.schema_migrations (
   version INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
   checksum TEXT NOT NULL,
   applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS user_profiles (
+CREATE TABLE IF NOT EXISTS public.user_profiles (
   id TEXT PRIMARY KEY,
   email TEXT UNIQUE,
   display_name TEXT NOT NULL DEFAULT '',
@@ -25,12 +25,12 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_user_profiles_provider_subject
-  ON user_profiles (auth_provider, auth_subject)
+  ON public.user_profiles (auth_provider, auth_subject)
   WHERE auth_provider IS NOT NULL AND auth_subject IS NOT NULL;
 
-CREATE TABLE IF NOT EXISTS devices (
+CREATE TABLE IF NOT EXISTS public.devices (
   id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   device_name TEXT NOT NULL,
   platform TEXT NOT NULL DEFAULT 'unknown'
     CHECK (platform IN ('web-desktop', 'web-android', 'web-ios', 'web-other', 'unknown')),
@@ -42,11 +42,11 @@ CREATE TABLE IF NOT EXISTS devices (
 );
 
 CREATE INDEX IF NOT EXISTS idx_devices_user_last_seen
-  ON devices (user_id, last_seen_at DESC);
+  ON public.devices (user_id, last_seen_at DESC);
 
 -- 1. userSettings
-CREATE TABLE IF NOT EXISTS user_settings (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.user_settings (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   learner_name TEXT NOT NULL DEFAULT '',
   japanese_level TEXT NOT NULL DEFAULT 'JLPT N5',
@@ -69,8 +69,8 @@ CREATE TABLE IF NOT EXISTS user_settings (
 );
 
 -- 2. learningMaterials
-CREATE TABLE IF NOT EXISTS learning_materials (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.learning_materials (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   title TEXT NOT NULL,
   source_type TEXT NOT NULL
@@ -110,13 +110,13 @@ CREATE TABLE IF NOT EXISTS learning_materials (
 );
 
 CREATE INDEX IF NOT EXISTS idx_learning_materials_user_last_accessed
-  ON learning_materials (user_id, last_accessed_at DESC);
+  ON public.learning_materials (user_id, last_accessed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_learning_materials_user_sync
-  ON learning_materials (user_id, server_updated_at DESC);
+  ON public.learning_materials (user_id, server_updated_at DESC);
 
 -- 3. audioFiles (Metadata + R2 reference only; binary blob resides in Cloudflare R2)
-CREATE TABLE IF NOT EXISTS audio_files (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.audio_files (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   material_id TEXT NOT NULL,
   file_name TEXT NOT NULL,
@@ -138,20 +138,20 @@ CREATE TABLE IF NOT EXISTS audio_files (
   server_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (user_id, id),
   FOREIGN KEY (user_id, material_id)
-    REFERENCES learning_materials(user_id, id)
+    REFERENCES public.learning_materials(user_id, id)
     ON DELETE CASCADE
     DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE INDEX IF NOT EXISTS idx_audio_files_user_material
-  ON audio_files (user_id, material_id);
+  ON public.audio_files (user_id, material_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_audio_files_r2_object_key
-  ON audio_files (r2_object_key)
+  ON public.audio_files (r2_object_key)
   WHERE r2_object_key IS NOT NULL;
 
 -- 4. transcripts
-CREATE TABLE IF NOT EXISTS transcripts (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.transcripts (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   material_id TEXT NOT NULL,
   video_id TEXT,
@@ -168,14 +168,14 @@ CREATE TABLE IF NOT EXISTS transcripts (
   PRIMARY KEY (user_id, id),
   UNIQUE (user_id, material_id),
   FOREIGN KEY (user_id, material_id)
-    REFERENCES learning_materials(user_id, id)
+    REFERENCES public.learning_materials(user_id, id)
     ON DELETE CASCADE
     DEFERRABLE INITIALLY DEFERRED
 );
 
 -- 5. transcriptSentences
-CREATE TABLE IF NOT EXISTS transcript_sentences (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.transcript_sentences (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   sentence_id TEXT NOT NULL,
   transcript_id TEXT NOT NULL,
@@ -196,17 +196,17 @@ CREATE TABLE IF NOT EXISTS transcript_sentences (
   server_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (user_id, id),
   FOREIGN KEY (user_id, transcript_id)
-    REFERENCES transcripts(user_id, id)
+    REFERENCES public.transcripts(user_id, id)
     ON DELETE CASCADE
     DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE INDEX IF NOT EXISTS idx_transcript_sentences_user_transcript_idx
-  ON transcript_sentences (user_id, transcript_id, sentence_index);
+  ON public.transcript_sentences (user_id, transcript_id, sentence_index);
 
 -- 6. vocabulary
-CREATE TABLE IF NOT EXISTS vocabulary (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.vocabulary (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   word TEXT NOT NULL,
   hiragana TEXT NOT NULL DEFAULT '',
@@ -235,15 +235,15 @@ CREATE TABLE IF NOT EXISTS vocabulary (
 );
 
 CREATE INDEX IF NOT EXISTS idx_vocabulary_user_jlpt
-  ON vocabulary (user_id, jlpt_level);
+  ON public.vocabulary (user_id, jlpt_level);
 CREATE INDEX IF NOT EXISTS idx_vocabulary_user_review
-  ON vocabulary (user_id, next_review_date);
+  ON public.vocabulary (user_id, next_review_date);
 CREATE INDEX IF NOT EXISTS idx_vocabulary_user_date_added
-  ON vocabulary (user_id, date_added DESC);
+  ON public.vocabulary (user_id, date_added DESC);
 
 -- 7. practiceSessions
-CREATE TABLE IF NOT EXISTS practice_sessions (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.practice_sessions (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   type TEXT NOT NULL CHECK (type IN ('listening', 'speaking', 'shadowing', 'vocabulary')),
   material_id TEXT,
@@ -261,11 +261,11 @@ CREATE TABLE IF NOT EXISTS practice_sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_practice_sessions_user_date
-  ON practice_sessions (user_id, date DESC);
+  ON public.practice_sessions (user_id, date DESC);
 
 -- 8. shadowingSessions
-CREATE TABLE IF NOT EXISTS shadowing_sessions (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.shadowing_sessions (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   material_id TEXT NOT NULL,
   practice_mode TEXT NOT NULL
@@ -281,17 +281,17 @@ CREATE TABLE IF NOT EXISTS shadowing_sessions (
   server_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (user_id, id),
   FOREIGN KEY (user_id, material_id)
-    REFERENCES learning_materials(user_id, id)
+    REFERENCES public.learning_materials(user_id, id)
     ON DELETE CASCADE
     DEFERRABLE INITIALLY DEFERRED
 );
 
 CREATE INDEX IF NOT EXISTS idx_shadowing_sessions_user_material
-  ON shadowing_sessions (user_id, material_id);
+  ON public.shadowing_sessions (user_id, material_id);
 
 -- 9. speakingRecordings (Metadata + R2 reference only; binary blob resides in Cloudflare R2)
-CREATE TABLE IF NOT EXISTS speaking_recordings (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.speaking_recordings (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   sentence_id TEXT,
   material_id TEXT,
@@ -318,14 +318,14 @@ CREATE TABLE IF NOT EXISTS speaking_recordings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_speaking_recordings_user_created
-  ON speaking_recordings (user_id, created_at DESC);
+  ON public.speaking_recordings (user_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_speaking_recordings_r2_object_key
-  ON speaking_recordings (r2_object_key)
+  ON public.speaking_recordings (r2_object_key)
   WHERE r2_object_key IS NOT NULL;
 
 -- 10. learningProgress
-CREATE TABLE IF NOT EXISTS learning_progress (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.learning_progress (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   total_listening_seconds DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (total_listening_seconds >= 0),
   speaking_practice_count INTEGER NOT NULL DEFAULT 0 CHECK (speaking_practice_count >= 0),
@@ -347,8 +347,8 @@ CREATE TABLE IF NOT EXISTS learning_progress (
 );
 
 -- 11. conversationHistory
-CREATE TABLE IF NOT EXISTS conversation_history (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.conversation_history (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   mode TEXT NOT NULL,
   level TEXT NOT NULL,
@@ -363,11 +363,11 @@ CREATE TABLE IF NOT EXISTS conversation_history (
 );
 
 CREATE INDEX IF NOT EXISTS idx_conversation_history_user_updated
-  ON conversation_history (user_id, updated_at DESC);
+  ON public.conversation_history (user_id, updated_at DESC);
 
 -- 12. subtitleProjects
-CREATE TABLE IF NOT EXISTS subtitle_projects (
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+CREATE TABLE IF NOT EXISTS public.subtitle_projects (
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   id TEXT NOT NULL,
   title TEXT NOT NULL,
   video_source_type TEXT NOT NULL DEFAULT 'none'
@@ -391,13 +391,13 @@ CREATE TABLE IF NOT EXISTS subtitle_projects (
 );
 
 CREATE INDEX IF NOT EXISTS idx_subtitle_projects_user_updated
-  ON subtitle_projects (user_id, updated_at DESC);
+  ON public.subtitle_projects (user_id, updated_at DESC);
 
 -- 13. Sync Cursors & Per-Device Checkpoints
-CREATE TABLE IF NOT EXISTS sync_metadata (
+CREATE TABLE IF NOT EXISTS public.sync_metadata (
   id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
-  device_id TEXT REFERENCES devices(id) ON DELETE SET NULL,
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
+  device_id TEXT REFERENCES public.devices(id) ON DELETE SET NULL,
   entity_type TEXT NOT NULL,
   last_cursor BIGINT NOT NULL DEFAULT 0 CHECK (last_cursor >= 0),
   last_synced_at TIMESTAMPTZ,
@@ -407,13 +407,13 @@ CREATE TABLE IF NOT EXISTS sync_metadata (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_metadata_user_device_entity
-  ON sync_metadata (user_id, COALESCE(device_id, ''), entity_type);
+  ON public.sync_metadata (user_id, COALESCE(device_id, ''), entity_type);
 
 -- 14. Append-Only Record Revision History for Conflict Resolution
-CREATE TABLE IF NOT EXISTS record_revisions (
+CREATE TABLE IF NOT EXISTS public.record_revisions (
   id BIGSERIAL PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
-  device_id TEXT REFERENCES devices(id) ON DELETE SET NULL,
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
+  device_id TEXT REFERENCES public.devices(id) ON DELETE SET NULL,
   entity_type TEXT NOT NULL,
   entity_id TEXT NOT NULL,
   revision_number BIGINT NOT NULL CHECK (revision_number >= 1),
@@ -426,6 +426,6 @@ CREATE TABLE IF NOT EXISTS record_revisions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_record_revisions_user_recorded
-  ON record_revisions (user_id, server_recorded_at DESC);
+  ON public.record_revisions (user_id, server_recorded_at DESC);
 CREATE INDEX IF NOT EXISTS idx_record_revisions_user_entity
-  ON record_revisions (user_id, entity_type, entity_id);
+  ON public.record_revisions (user_id, entity_type, entity_id);

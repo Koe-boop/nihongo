@@ -1,8 +1,8 @@
 -- Additive queue for exact object keys left behind when media metadata writes
 -- have an ambiguous outcome. No existing rows or objects are changed.
-CREATE TABLE IF NOT EXISTS media_reconciliation (
+CREATE TABLE IF NOT EXISTS public.media_reconciliation (
   id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES user_profiles(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   object_key TEXT NOT NULL UNIQUE,
   sha256_checksum TEXT NOT NULL,
   category TEXT NOT NULL CHECK (category IN ('audio-files', 'speaking-recordings')),
@@ -14,4 +14,4 @@ CREATE TABLE IF NOT EXISTS media_reconciliation (
 );
 
 CREATE INDEX IF NOT EXISTS idx_media_reconciliation_user_status
-  ON media_reconciliation (user_id, status, created_at);
+  ON public.media_reconciliation (user_id, status, created_at);

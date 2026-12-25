@@ -11,6 +11,7 @@ Configure these values on a separate Render staging web service. Keep credential
 | `DATABASE_EXPECTED_HOST` | Exactly the hostname in the staging `DATABASE_URL` (hostname only, no scheme or port). |
 | `DATABASE_CA_CERT` | The exact PEM contents of the Supabase database root certificate for that project, supplied as a secret environment value. |
 | `PG_SSL_MODE` | `verify-full` |
+| `MIGRATION_STATUS_DATABASE_URL` | Keep out of the web service. Supply a dedicated staging-only read-only URI to the authorized status operator process; the CLI never falls back to `DATABASE_URL`. |
 | `MIGRATION_DATABASE_URL` | Keep out of the web service. Supply a staging-only migration-role URI only to an authorized one-off migration job; the CLI requires it for `apply` and rejects reuse of the runtime database username. |
 | `RATE_LIMIT_HMAC_SECRET` | Required in the secret store before enabling the prepared shared PostgreSQL rate limiter; use the same independently generated value on every staging instance. |
 | `RATE_LIMIT_DATABASE_URL` | Staging-only connection using the dedicated `nihongo_limiter` role; required before enabling the shared limiter and never reused as the app runtime or migration URL. |

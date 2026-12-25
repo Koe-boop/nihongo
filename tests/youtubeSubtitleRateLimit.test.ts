@@ -115,7 +115,7 @@ test("manual-to-automatic fallback does not amplify requests after upstream 429"
   assert.equal(calls, 1, "automatic fallback must not spawn after the manual attempt was rate limited");
 });
 
-test("HTTP 403 stays bounded and does not trigger the rate-limit cooldown", async (t) => {
+test("HTTP 403 is classified distinctly, stays bounded, and does not trigger the rate-limit cooldown", async (t) => {
   const tempDir = await makeTempDir(t);
   let calls = 0;
   const runner: ProcessRunner = async () => {
@@ -126,15 +126,15 @@ test("HTTP 403 stays bounded and does not trigger the rate-limit cooldown", asyn
 
   await assert.rejects(
     service.extract({ url: VALID_URL, captionType: "any", languages: ["ja"] }),
-    (error: any) => error.code === "YTDLP_FAILED",
+    (error: any) => error.code === "YOUTUBE_FORBIDDEN" && error.status === 403,
   );
-  assert.equal(calls, 2, "manual plus one automatic attempt is the existing bounded behavior");
+  assert.equal(calls, 1, "403 must stop automatic fallback instead of amplifying requests");
 
   await assert.rejects(
     service.extract({ url: VALID_URL, captionType: "manual", languages: ["ja"] }),
-    (error: any) => error.code === "YTDLP_FAILED",
+    (error: any) => error.code === "YOUTUBE_FORBIDDEN" && error.status === 403,
   );
-  assert.equal(calls, 3, "403 must not start a cooldown");
+  assert.equal(calls, 2, "403 must not start a rate-limit cooldown");
 });
 
 test("generic yt-dlp failures are not misclassified as upstream 429", async (t) => {
@@ -158,6 +158,10 @@ test("generic yt-dlp failures are not misclassified as upstream 429", async (t) 
 test("internal busy 429 is distinct, duplicates spawn no process, and failed jobs release slots", async (t) => {
   const tempDir = await makeTempDir(t);
   let releaseGate: (() => void) | undefined;
+  let markStarted: (() => void) | undefined;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
   const gate = new Promise<void>((resolve) => {
     releaseGate = resolve;
   });
@@ -165,6 +169,7 @@ test("internal busy 429 is distinct, duplicates spawn no process, and failed job
   let failNext = false;
   const runner: ProcessRunner = async ({ args }) => {
     calls += 1;
+    markStarted?.();
     await gate;
     if (failNext) return { code: 1, stderr: "generic failure" };
     await fs.writeFile(`${outputPrefix(args)}.ja.vtt`, VALID_VTT, "utf8");
@@ -173,7 +178,7 @@ test("internal busy 429 is distinct, duplicates spawn no process, and failed job
   const service = makeService(tempDir, runner);
 
   const first = service.extract({ url: VALID_URL, captionType: "manual", languages: ["ja"] });
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await started;
   assert.equal(calls, 1, "first request should have spawned its yt-dlp process");
   await assert.rejects(
     service.extract({ url: VALID_URL, captionType: "manual", languages: ["ja"] }),

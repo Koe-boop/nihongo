@@ -449,8 +449,8 @@ test('Migration 003 defines sync_entities and sync_media_objects and IndexedDB v
   const migrations = await loadMigrationFiles();
   const m3 = migrations.find((m) => m.version === 3);
   assert.ok(m3, 'Expected migration 003_cloud_sync_engine.sql');
-  assert.match(m3.sql, /CREATE TABLE IF NOT EXISTS sync_entities/i);
-  assert.match(m3.sql, /CREATE TABLE IF NOT EXISTS sync_media_objects/i);
+  assert.match(m3.sql, /CREATE TABLE IF NOT EXISTS public\.sync_entities/i);
+  assert.match(m3.sql, /CREATE TABLE IF NOT EXISTS public\.sync_media_objects/i);
   assert.ok(EXPECTED_CLOUD_SCHEMA_TABLES.includes('sync_entities'));
   assert.ok(EXPECTED_CLOUD_SCHEMA_TABLES.includes('sync_media_objects'));
 

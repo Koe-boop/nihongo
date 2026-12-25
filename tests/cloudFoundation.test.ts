@@ -12,6 +12,7 @@ import {
 import {
   EXPECTED_CLOUD_SCHEMA_TABLES,
   INDEXEDDB_TO_POSTGRES_TABLE_MAP,
+  computeSqlChecksum,
   inspectPostgresMigrations,
   loadMigrationFiles,
   runPostgresMigrations,
@@ -130,6 +131,26 @@ test('PostgreSQL config handles unconfigured, placeholder, remote SSL, localhost
   assert.ok(!scrubbed.includes('abc'));
 });
 
+test('PostgreSQL transactions can enforce read-only mode without opening a real connection', async () => {
+  const db = new PostgresDatabase(loadPostgresConfig({
+    DATABASE_URL: 'postgresql://user:synthetic@localhost:5432/test_db',
+  }));
+  const statements: string[] = [];
+  (db as unknown as { pool: unknown }).pool = {
+    connect: async () => ({
+      query: async (sql: string) => {
+        statements.push(sql);
+        return { rows: [], rowCount: 0 };
+      },
+      release: () => {},
+    }),
+  };
+  await db.withTransaction(async (client) => {
+    await client.query('SELECT 1');
+  }, { readOnly: true });
+  assert.deepEqual(statements, ['BEGIN READ ONLY', 'SELECT 1', 'COMMIT']);
+});
+
 test('SQL migration 001 maps all 12 IndexedDB stores + sync/auth/revision tables without storing BYTEA blobs', async () => {
   const migrations = await loadMigrationFiles();
   assert.ok(migrations.length >= 1);
@@ -150,7 +171,7 @@ test('SQL migration 001 maps all 12 IndexedDB stores + sync/auth/revision tables
   // Verify combined SQL migrations define all expected tables (including auth_sessions in 002)
   const combinedSql = migrations.map((m) => m.sql).join('\n');
   for (const table of EXPECTED_CLOUD_SCHEMA_TABLES) {
-    const pattern = new RegExp(`CREATE TABLE IF NOT EXISTS ${table}\\b`, 'i');
+    const pattern = new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table}\\b`, 'i');
     assert.match(combinedSql, pattern, `Migrations missing table ${table}`);
   }
 
@@ -162,6 +183,34 @@ test('SQL migration 001 maps all 12 IndexedDB stores + sync/auth/revision tables
   // Verify composite primary keys (user_id, id) so userSettings/learningProgress 'default' IDs never collide across users
   assert.match(initial.sql, /PRIMARY KEY \(user_id, id\)/i);
   assert.match(initial.sql, /UNIQUE \(user_id, material_id\)/i);
+});
+
+test('public schema qualifiers preserve legacy migration checksums', () => {
+  const pairs = [
+    [
+      'CREATE TABLE IF NOT EXISTS user_profiles (id TEXT PRIMARY KEY);',
+      'CREATE TABLE IF NOT EXISTS public.user_profiles (id TEXT PRIMARY KEY);',
+    ],
+    [
+      'ALTER TABLE user_profiles ADD COLUMN password_hash TEXT;',
+      'ALTER TABLE public.user_profiles ADD COLUMN password_hash TEXT;',
+    ],
+    [
+      'CREATE INDEX idx_user_profiles_email ON user_profiles (email);',
+      'CREATE INDEX idx_user_profiles_email ON public.user_profiles (email);',
+    ],
+    [
+      'CREATE TABLE devices (user_id TEXT REFERENCES user_profiles(id));',
+      'CREATE TABLE public.devices (user_id TEXT REFERENCES public.user_profiles(id));',
+    ],
+    [
+      'REVOKE ALL PRIVILEGES ON TABLE rate_limit_buckets FROM nihongo_runtime;',
+      'REVOKE ALL PRIVILEGES ON TABLE public.rate_limit_buckets FROM nihongo_runtime;',
+    ],
+  ];
+  for (const [legacy, qualified] of pairs) {
+    assert.equal(computeSqlChecksum(legacy), computeSqlChecksum(qualified));
+  }
 });
 
 test('runPostgresMigrations runs idempotently and rejects tampered migration checksums', async () => {
@@ -184,13 +233,13 @@ test('runPostgresMigrations runs idempotently and rejects tampered migration che
       query: async <R = Record<string, unknown>>(sql: string, params?: unknown[]) => {
         const trimmed = sql.trim();
         queryOrder.push(trimmed.startsWith('SELECT pg_advisory_xact_lock') ? 'lock' : trimmed);
-        if (trimmed.startsWith('SELECT version, name, checksum FROM schema_migrations')) {
+        if (trimmed.startsWith('SELECT version, name, checksum FROM public.schema_migrations')) {
           return {
             rows: Array.from(applied.values()) as unknown as R[],
             rowCount: applied.size,
           };
         }
-        if (trimmed.startsWith('INSERT INTO schema_migrations')) {
+        if (trimmed.startsWith('INSERT INTO public.schema_migrations')) {
           const [version, name, checksum] = params as [number, string, string];
           applied.set(version, { version, name, checksum });
           return { rows: [] as R[], rowCount: 1 };
@@ -232,7 +281,7 @@ test('runPostgresMigrations refuses to apply when the database contains unknown 
         if (trimmed.startsWith('SELECT pg_advisory_xact_lock')) {
           lockAcquired = true;
         }
-        if (trimmed.startsWith('SELECT version, name, checksum FROM schema_migrations')) {
+        if (trimmed.startsWith('SELECT version, name, checksum FROM public.schema_migrations')) {
           return {
             rows: [{ version: 999, name: 'newer_migration', checksum: 'history' }] as unknown as R[],
             rowCount: 1,
@@ -265,7 +314,7 @@ test('migration status inspection is read-only and reports pending, unknown, and
       if (sql.includes('information_schema.tables')) {
         return { rows: [{ ledger_exists: true }] as unknown as R[], rowCount: 1 };
       }
-      if (sql.includes('FROM schema_migrations')) {
+      if (sql.includes('FROM public.schema_migrations')) {
         return { rows: applied as unknown as R[], rowCount: applied.length };
       }
       throw new Error(`Unexpected migration status query: ${sql}`);
@@ -278,6 +327,7 @@ test('migration status inspection is read-only and reports pending, unknown, and
   assert.deepEqual(status.unknownApplied.map((item) => item.version), [999]);
   assert.deepEqual(status.checksumMismatches.map((item) => item.version), [migrations[0]?.version]);
   assert.ok(statements.every((statement) => /^SELECT\b/i.test(statement)));
+  assert.ok(statements.some((statement) => statement.includes('FROM public.schema_migrations')));
   assert.ok(!statements.some((statement) => /CREATE|INSERT|UPDATE|DELETE|ALTER|DROP/i.test(statement)));
 });
 
@@ -301,7 +351,7 @@ test('migration 006 registers transcription jobs with queue indexes and expected
   const migrations = await loadMigrationFiles();
   const migration = migrations.find((item) => item.version === 6);
   assert.ok(migration, 'Expected migration 006_transcription_jobs.sql');
-  assert.match(migration.sql, /CREATE TABLE IF NOT EXISTS transcription_jobs/i);
+  assert.match(migration.sql, /CREATE TABLE IF NOT EXISTS public\.transcription_jobs/i);
   assert.match(migration.sql, /queued.*processing.*completed.*failed/i);
   assert.match(migration.sql, /idx_transcription_jobs_user_created/i);
   assert.match(migration.sql, /idx_transcription_jobs_status_queue/i);

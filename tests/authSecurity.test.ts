@@ -92,7 +92,7 @@ test("Migration 002 defines auth_sessions and user_profiles password columns", a
   const migrations = await loadMigrationFiles();
   const m2 = migrations.find((m) => m.version === 2);
   assert.ok(m2, "Expected migration 002_auth_and_sessions.sql");
-  assert.match(m2.sql, /CREATE TABLE IF NOT EXISTS auth_sessions/i);
+  assert.match(m2.sql, /CREATE TABLE IF NOT EXISTS public\.auth_sessions/i);
   assert.match(m2.sql, /password_hash TEXT/i);
   assert.match(m2.sql, /token_hash TEXT NOT NULL UNIQUE/i);
   assert.ok(EXPECTED_CLOUD_SCHEMA_TABLES.includes("auth_sessions"));

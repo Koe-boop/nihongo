@@ -4,7 +4,7 @@ import {
   fetchSafeYouTubeOEmbedTitle,
   YouTubeMetadataError,
 } from '../server/youtubeMetadataService.ts';
-import { fetchYouTubeMetadata } from '../src/services/aiArchitecture.ts';
+import { fetchYouTubeMetadata, YouTubeMetadataRequestError } from '../src/services/aiArchitecture.ts';
 import { parseYouTubeUrl } from '../src/utils/format.ts';
 
 const PUBLIC_URL = 'https://www.youtube.com/watch?v=tuNxsrFgOVw';
@@ -226,4 +226,75 @@ test('YouTube URL validation preserves supported forms and rejects invalid input
   assert.equal(parseYouTubeUrl('not-a-youtube-url').valid, false);
   assert.equal(parseYouTubeUrl('https://www.youtube.com/watch?v=short').valid, false);
   assert.equal(parseYouTubeUrl('https://example.com/watch?v=tuNxsrFgOVw').valid, false);
+});
+
+test('YouTube URL validation rejects malformed IDs and ambiguous URLs', () => {
+  for (const url of [
+    'https://www.youtube.com/watch?v=abc123',
+    'https://www.youtube.com/watch?v=abcdefghijklmnopqrst',
+    'http://www.youtube.com/watch?v=tuNxsrFgOVw',
+    'https://user:pass@youtube.com/watch?v=tuNxsrFgOVw',
+    'https://www.youtube.com/watch?v=tuNxsrFgOVw&v=tuNxsrFgOVw',
+    'https://www.youtube.com/shorts/tuNxsrFgOVw/extra',
+    'https://youtu.be/tuNxsrFgOVw/extra',
+  ]) {
+    assert.equal(parseYouTubeUrl(url).valid, false, url);
+  }
+});
+
+test('frontend rejects an invalid URL before calling the backend', async (t) => {
+  let calls = 0;
+  useFetch(t, (async () => {
+    calls += 1;
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch);
+
+  await assert.rejects(fetchYouTubeMetadata('not-a-youtube-url'), (error: unknown) => {
+    assert.ok(error instanceof YouTubeMetadataRequestError);
+    assert.equal(error.code, 'INVALID_YOUTUBE_URL');
+    return true;
+  });
+  assert.equal(calls, 0);
+});
+
+test('frontend rejects metadata belonging to a different video', async (t) => {
+  useFetch(t, (async () => new Response(JSON.stringify({
+    videoId: 'aaaaaaaaaaa',
+    canonicalUrl: 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+    title: 'Wrong video',
+  }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch);
+
+  await assert.rejects(fetchYouTubeMetadata(PUBLIC_URL), (error: unknown) => {
+    assert.ok(error instanceof YouTubeMetadataRequestError);
+    assert.equal(error.code, 'YOUTUBE_METADATA_INVALID_RESPONSE');
+    return true;
+  });
+});
+
+test('frontend preserves an invalid-response error from the backend', async (t) => {
+  useFetch(t, (async () => new Response(JSON.stringify({
+    code: 'YOUTUBE_METADATA_INVALID_RESPONSE',
+    error: 'private provider detail',
+  }), { status: 502, headers: { 'content-type': 'application/json' } })) as typeof fetch);
+
+  await assert.rejects(fetchYouTubeMetadata(PUBLIC_URL), (error: unknown) => {
+    assert.ok(error instanceof YouTubeMetadataRequestError);
+    assert.equal(error.code, 'YOUTUBE_METADATA_INVALID_RESPONSE');
+    assert.equal(error.message, 'YouTube metadata returned an invalid response.');
+    assert.ok(!error.message.includes('private provider detail'));
+    return true;
+  });
+});
+
+test('frontend accepts a missing optional title without inventing metadata', async (t) => {
+  useFetch(t, (async () => new Response(JSON.stringify({
+    videoId: VIDEO_ID,
+    canonicalUrl: PUBLIC_URL,
+  }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch);
+
+  assert.deepEqual(await fetchYouTubeMetadata(PUBLIC_URL), {
+    videoId: VIDEO_ID,
+    canonicalUrl: PUBLIC_URL,
+    title: null,
+  });
 });

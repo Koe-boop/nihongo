@@ -4,7 +4,7 @@
 
 The normal server process never applies migrations. With PostgreSQL configured, startup only reports that explicit migration commands are required. The public `/api/health` endpoint reports process liveness only; it does not expose database schema readiness. Use the authorized migration `status` command and operator-approved checks to inspect schema readiness. A database with missing schema will cause cloud database operations to fail until an operator applies the reviewed migrations.
 
-The migration command requires all three environment identities to agree: `--target`, `DEPLOYMENT_ENV`, and `DATABASE_TARGET`. Staging and production also pin `DATABASE_EXPECTED_HOST` to the expected database hostname; production runtime verifies it against `DATABASE_URL`. Production runtime similarly checks `R2_TARGET` and `R2_EXPECTED_BUCKET_NAME` against the configured bucket. For remote migration targets, PostgreSQL certificate verification is required. The CLI displays only database host/name, never connection credentials.
+The migration command requires all three environment identities to agree: `--target`, `DEPLOYMENT_ENV`, and `DATABASE_TARGET`. Staging and production also require `NODE_ENV=production` and pin `DATABASE_EXPECTED_HOST` to the expected database hostname. Production runtime similarly checks `R2_TARGET` and `R2_EXPECTED_BUCKET_NAME` against the configured bucket. For remote migration targets, PostgreSQL certificate and hostname verification (`PG_SSL_MODE=verify-full`) is required. The CLI displays only non-credential connection metadata, never connection strings or passwords.
 
 ## Inspect before applying
 
@@ -16,7 +16,7 @@ npm run db:migrations:status -- --target staging
 npm run db:migrations:status -- --target production
 ```
 
-Status uses only `SELECT` statements. If `schema_migrations` does not exist, it reports every local migration as pending without creating the ledger table. It also reports checksum differences and database migration versions absent from the local source. Review the migration SQL files under `server/db/migrations/` and resolve any mismatch/unknown-version report before applying.
+Status requires the dedicated `MIGRATION_STATUS_DATABASE_URL` read-only connection; it never falls back to `DATABASE_URL`. The command uses a `BEGIN READ ONLY` transaction and only `SELECT` statements, then verifies the connected database, server address/port, and `public` search path before inspecting `public.schema_migrations`. If the ledger does not exist, it reports every local migration as pending without creating it. It also reports checksum differences and database migration versions absent from the local source. Review the migration SQL files under `server/db/migrations/` and resolve any mismatch/unknown-version report before applying. Keep `MIGRATION_STATUS_DATABASE_URL` and `MIGRATION_DATABASE_URL` in short-lived authorized operator processes, never in the Render Web Service.
 
 ## Back up and apply reviewed migrations
 
@@ -33,7 +33,7 @@ npm run db:migrations:apply -- --target staging
 npm run db:migrations:apply -- --target production
 ```
 
-The production command requires an interactive terminal and an exact confirmation phrase containing the production host and database. It refuses non-interactive production execution. The runner takes a PostgreSQL transaction-scoped advisory lock before changing the migration ledger or applying SQL, so concurrent runners against the same database serialize. Applied checksums are immutable; unknown or modified history stops execution.
+The production command requires an interactive terminal and an exact confirmation phrase containing the production host and database. It refuses non-interactive production execution. The runner takes a PostgreSQL transaction-scoped advisory lock before changing the migration ledger or applying SQL, so concurrent runners against the same database serialize. Applied checksums are immutable; unknown or modified history stops execution. For compatibility with previously applied migrations, checksum calculation treats the explicit `public.` DDL qualifiers as equivalent to the legacy unqualified form; all other SQL changes still change the checksum.
 
 The current runner wraps pending migrations in a database transaction. A failed transaction is rolled back by PostgreSQL and the command exits nonzero with secrets scrubbed. There are no automatic “down” migrations or compensating destructive actions. If an operation is non-transactional or the connection fails during commit, stop, inspect the database and ledger, retain the backup, and have a database operator decide recovery. Never automatically restore over a live database.
 

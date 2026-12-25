@@ -226,8 +226,11 @@ function messageForCode(code: string): string {
       return 'Gemini authentication failed on the server.';
     case 'GEMINI_TRANSLATION_TIMEOUT':
     case 'GEMINI_RETRY_DEADLINE_EXCEEDED':
+      return 'Gemini Burmese translation timed out. Source cues were preserved—please retry later.';
     case 'YOUTUBE_RATE_LIMITED':
       return 'YouTube rate limit reached. Please wait a minute and try again.';
+    case 'YOUTUBE_FORBIDDEN':
+      return 'YouTube denied access to this video’s subtitles (HTTP 403).';
     case 'YTDLP_TIMEOUT':
     case 'REQUEST_TIMEOUT':
       return 'The subtitle request timed out. Please try again.';
