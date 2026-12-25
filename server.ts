@@ -21,7 +21,6 @@ import { createRequireAuthMiddleware } from "./server/auth/authMiddleware.ts";
 import { hashSessionToken } from "./server/auth/crypto.ts";
 import { buildContentSecurityPolicyReportOnly } from "./server/securityHeaders.ts";
 import { publicLivenessHandler } from "./server/health.ts";
-import { createYoutubeCookieDiagnosticRouter } from "./server/youtubeCookieDiagnostic.ts";
 import { createPostgresSchemaDiagnosticRouter } from "./server/db/schemaDiagnosticRoutes.ts";
 import {
   extractSessionCredentials,
@@ -74,9 +73,9 @@ import {
   startTempStorageCleanupScheduler,
 } from "./server/videoPipeline.ts";
 import {
-  YoutubeSubtitleError,
-  YoutubeSubtitleService,
-} from "./server/youtubeSubtitleService.ts";
+  TranscriptTextError,
+  transcribeText,
+} from "./server/transcriptTextService.ts";
 import { SubtitleTranslationService } from "./server/subtitleTranslationService.ts";
 import { createSubtitleTranslationRouter } from "./server/subtitleTranslationRoutes.ts";
 import {
@@ -118,18 +117,6 @@ const ALLOWED_MEDIA_MIME_PREFIXES = [
   "video/quicktime",
 ];
 const MAX_TRANSCRIBE_BYTES = 50 * 1024 * 1024; // 50 MB
-const MAX_CLOUD_WHISPER_BYTES = 25 * 1024 * 1024;
-const CLOUD_WHISPER_FORMATS: Record<string, string[]> = {
-  "audio/mpeg": ["mp3"],
-  "audio/mp3": ["mp3"],
-  "audio/mp4": ["m4a", "mp4"],
-  "audio/x-m4a": ["m4a"],
-  "audio/wav": ["wav"],
-  "audio/x-wav": ["wav"],
-  "audio/ogg": ["ogg", "oga"],
-  "audio/flac": ["flac"],
-  "audio/webm": ["webm"],
-};
 
 function getFriendlyGeminiError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
@@ -484,13 +471,6 @@ async function startServer() {
 
   app.use("/api/auth", authRouter);
   app.use("/api/cloud", cloudRouter);
-  app.use(
-    "/api/admin",
-    createYoutubeCookieDiagnosticRouter({
-      getAuthRepository: () => authRepo,
-      runtimeConfig,
-    }),
-  );
   if (isProduction) {
     // Temporary incident diagnostic; remove this block and its router module after use.
     app.use(
@@ -592,150 +572,6 @@ async function startServer() {
         withGeminiRetry,
         getFriendlyGeminiError,
       });
-    },
-  );
-
-  // Authenticated server-side proxy for the Cloudflare Workers AI Whisper Worker.
-  const requireCloudWhisperAuth = createRequireAuthMiddleware({
-    getRepository: () => authRepo,
-    runtimeConfig,
-  });
-  const parseCloudWhisperBody = express.raw({
-    type: "*/*",
-    limit: MAX_CLOUD_WHISPER_BYTES,
-  });
-  app.post(
-    "/api/cloud-whisper/transcribe",
-    requireCloudWhisperAuth,
-    (req, res, next) => {
-      if (!req.is("application/octet-stream")) {
-        res.status(415).json({
-          error: "Send audio bytes as application/octet-stream.",
-          code: "UNSUPPORTED_CONTENT_TYPE",
-        });
-        return;
-      }
-      parseCloudWhisperBody(req, res, (error) => {
-        if (error && (error as { type?: string }).type === "entity.too.large") {
-          res.status(413).json({
-            error: "Audio exceeds the 25 MiB Cloud Whisper upload limit.",
-            code: "AUDIO_TOO_LARGE",
-          });
-          return;
-        }
-        if (error) {
-          res.status(400).json({
-            error: "Could not read the audio request.",
-            code: "INVALID_AUDIO_REQUEST",
-          });
-          return;
-        }
-        next();
-      });
-    },
-    async (req, res) => {
-      const workerBaseUrl = process.env.CLOUDFLARE_WHISPER_WORKER_URL?.trim();
-      const workerSecret = process.env.CLOUDFLARE_WHISPER_API_SECRET;
-      if (!workerBaseUrl || !workerSecret) {
-        res.status(503).json({
-          error: "Cloud Whisper is not configured on the server.",
-          code: "CLOUD_WHISPER_NOT_CONFIGURED",
-        });
-        return;
-      }
-
-      let workerEndpoint: URL;
-      try {
-        const base = new URL(workerBaseUrl);
-        if (
-          (base.protocol !== "https:" && !(base.protocol === "http:" && !isProduction)) ||
-          base.username || base.password || base.search || base.hash || base.pathname !== "/"
-        ) {
-          throw new Error("Invalid Worker URL");
-        }
-        workerEndpoint = new URL("/api/transcribe", base);
-      } catch {
-        res.status(503).json({
-          error: "Cloud Whisper Worker URL is invalid. Configure its HTTPS origin on the server.",
-          code: "CLOUD_WHISPER_INVALID_URL",
-        });
-        return;
-      }
-
-      const mimeType = String(req.get("x-mime-type") || "")
-        .split(";", 1)[0]
-        .trim()
-        .toLowerCase();
-      const fileName = String(req.get("x-file-name") || "").split(/[\\/]/).pop() || "";
-      const extension = fileName.split(".").pop()?.toLowerCase() || "";
-      if (!CLOUD_WHISPER_FORMATS[mimeType]?.includes(extension)) {
-        res.status(415).json({
-          error: "Supported formats are MP3, M4A, WAV, OGG, FLAC, and WEBM.",
-          code: "UNSUPPORTED_FORMAT",
-        });
-        return;
-      }
-
-      const audio = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-      if (!audio.length) {
-        res.status(400).json({ error: "No audio payload received.", code: "EMPTY_AUDIO" });
-        return;
-      }
-      if (audio.length > MAX_CLOUD_WHISPER_BYTES) {
-        res.status(413).json({ error: "Audio exceeds the 25 MiB Cloud Whisper upload limit.", code: "AUDIO_TOO_LARGE" });
-        return;
-      }
-
-      try {
-        const upstream = await fetch(workerEndpoint, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${workerSecret}`,
-            "content-type": "application/octet-stream",
-            "x-file-name": fileName,
-            "x-mime-type": mimeType,
-          },
-          body: new Uint8Array(audio),
-          signal: AbortSignal.timeout(120_000),
-        });
-        const result = await upstream.json().catch(() => null) as
-          | Record<string, unknown>
-          | null;
-        if (!result) {
-          res.status(502).json({
-            error: "Cloud Whisper returned an invalid response.",
-            code: "CLOUD_WHISPER_INVALID_RESPONSE",
-          });
-          return;
-        }
-        if (!upstream.ok) {
-          const errorPayload = result.error && typeof result.error === "object"
-            ? result.error as Record<string, unknown>
-            : {};
-          const code = typeof errorPayload.code === "string"
-            ? errorPayload.code
-            : upstream.status === 429
-              ? "AI_DAILY_QUOTA_EXHAUSTED"
-              : "CLOUD_WHISPER_FAILED";
-          res.status(upstream.status).json({
-            error: typeof errorPayload.message === "string"
-              ? errorPayload.message
-              : "Cloud Whisper transcription failed.",
-            code,
-          });
-          return;
-        }
-        res.setHeader("Cache-Control", "no-store");
-        res.status(200).json(result);
-      } catch (error) {
-        const timedOut = error instanceof Error && error.name === "TimeoutError";
-        res.status(timedOut ? 504 : 502).json({
-          error: timedOut
-            ? "Cloud Whisper timed out. Please retry later."
-            : "Could not connect to the Cloud Whisper Worker.",
-          code: timedOut ? "CLOUD_WHISPER_TIMEOUT" : "CLOUD_WHISPER_UNAVAILABLE",
-        });
-      }
     },
   );
 
@@ -1080,6 +916,55 @@ async function startServer() {
         if (uploadedFileName) {
           ai.files.delete({ name: uploadedFileName }).catch(() => {});
         }
+      }
+    },
+  );
+
+  // Copy & Paste text transcription & translation (Gemini; hiragana via local Kuromoji)
+  app.post(
+    "/api/transcribe-text",
+    express.json({ limit: "64kb" }),
+    async (req, res) => {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      req.once("aborted", abort);
+      res.once("close", () => {
+        if (!res.writableEnded) abort();
+      });
+      try {
+        const body = req.body as { text?: unknown; language?: unknown } | undefined;
+        if (typeof body?.text !== "string") {
+          res.status(400).json({ error: "Text must be a string." });
+          return;
+        }
+        const rawLang = body.language;
+        if (
+          rawLang !== undefined &&
+          rawLang !== "ja" &&
+          rawLang !== "en" &&
+          rawLang !== "my" &&
+          rawLang !== "mixed"
+        ) {
+          res.status(400).json({ error: "Language must be ja, en, my, or mixed." });
+          return;
+        }
+        const result = await transcribeText(body.text, {
+          language: rawLang,
+          signal: controller.signal,
+        });
+        if (!res.writableEnded) res.json(result);
+      } catch (err) {
+        if (controller.signal.aborted) {
+          if (!res.writableEnded) res.end();
+          return;
+        }
+        if (err instanceof TranscriptTextError) {
+          res.status(err.status).json({ error: err.message, code: err.code });
+          return;
+        }
+        res.status(500).json({ error: getFriendlyGeminiError(err) });
+      } finally {
+        req.off("aborted", abort);
       }
     },
   );
@@ -1639,62 +1524,6 @@ async function startServer() {
       });
     }
   });
-
-  const youtubeSubtitleService = new YoutubeSubtitleService({
-    executablePath: process.env.YT_DLP_PATH,
-    timeoutMs: process.env.YT_DLP_TIMEOUT,
-    maxConcurrent: process.env.YT_DLP_MAX_CONCURRENT,
-    tempDir: process.env.YT_DLP_TEMP_DIR,
-    forbiddenTempDirs: [
-      path.join(runtimeConfig.mediaTempDir, "nihongo_studio_media"),
-      path.join(runtimeConfig.mediaTempDir, "nihongo_studio_jobs"),
-    ],
-  });
-  app.post(
-    "/api/listening-studio/youtube/subtitles",
-    express.json({ limit: "4kb" }),
-    async (req, res) => {
-      const controller = new AbortController();
-      const abort = () => controller.abort();
-      const onResponseClose = () => {
-        if (!res.writableEnded) abort();
-      };
-      req.once("aborted", abort);
-      res.once("close", onResponseClose);
-      try {
-        const result = await youtubeSubtitleService.extract(
-          {
-            url: req.body?.url,
-            captionType: req.body?.captionType,
-            language: req.body?.language,
-            languages: req.body?.languages,
-          },
-          controller.signal,
-        );
-        if (!res.writableEnded) res.json(result);
-      } catch (error) {
-        if (controller.signal.aborted) {
-          if (!res.writableEnded) res.end();
-          return;
-        }
-        if (error instanceof YoutubeSubtitleError) {
-          if (error.retryAfterSeconds) {
-            res.setHeader("Retry-After", String(error.retryAfterSeconds));
-          }
-          res.status(error.status).json({
-            error: error.message,
-            code: error.code,
-            ...(error.details ? { details: error.details } : {}),
-          });
-          return;
-        }
-        res.status(500).json({ error: "Unable to extract subtitles.", code: "INTERNAL_ERROR" });
-      } finally {
-        req.off("aborted", abort);
-        res.off("close", onResponseClose);
-      }
-    },
-  );
 
   const subtitleTranslationModel = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
   const subtitleTranslationApiVersion = "sdk-default";

@@ -1,7 +1,6 @@
 import { ChunkProgressStats, ChunkStatusSummary, TranscriptProcessingStage } from '../types';
 import { getApiUrl } from '../utils/apiConfig';
 import { parseYouTubeUrl } from '../utils/format';
-import type { ListeningSubtitleWorkflowDiagnostic } from './listeningSubtitleWorkflow';
 
 export interface TranscribedSentencePayload {
   id?: string;
@@ -568,9 +567,15 @@ function metadataErrorMessage(status: number, code?: string): string {
   return 'YouTube metadata request failed.';
 }
 
+export interface YouTubeMetadataDiagnostic {
+  stage: 'metadata';
+  code: string;
+  elapsedMs: number;
+}
+
 export async function fetchYouTubeMetadata(
   url: string,
-  onDiagnostic?: (event: ListeningSubtitleWorkflowDiagnostic) => void,
+  onDiagnostic?: (event: YouTubeMetadataDiagnostic) => void,
 ): Promise<YouTubeMetadataResult> {
   const requested = parseYouTubeUrl(url);
   const requestedVideoId = requested.videoId;
@@ -649,9 +654,49 @@ export async function fetchYouTubeMetadata(
   };
 }
 
+export interface TranscribeTextResult {
+  language: "ja" | "en" | "my" | "mixed";
+  sentences: Array<{
+    sentenceId: string;
+    originalText: string;
+    language: "ja" | "en" | "my";
+    japanese: string;
+    hiragana: string;
+    burmese: string;
+    english?: string;
+    startTime: number | null;
+    endTime: number | null;
+    timestampsAvailable: boolean;
+    confidence?: number;
+  }>;
+}
+
+export async function transcribeText(
+  text: string,
+  language?: "ja" | "en" | "my" | "mixed",
+): Promise<TranscribeTextResult> {
+  const response = await fetch(getApiUrl("/api/transcribe-text"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, language }),
+  });
+
+  const data = (await response.json().catch(() => ({}))) as Partial<TranscribeTextResult> & {
+    error?: string;
+  };
+  if (!response.ok || !Array.isArray(data.sentences)) {
+    throw new Error(data.error || `Text transcription failed (HTTP ${response.status}).`);
+  }
+
+  return {
+    language: data.language ?? "mixed",
+    sentences: data.sentences,
+  };
+}
+
 export async function enrichSubtitleSentences(
   sentences: Array<{ id: string; japanese: string }>,
-  language: 'ja' | 'en' | 'mixed' = 'ja'
+  language: 'ja' | 'en' | 'my' | 'mixed' = 'ja'
 ): Promise<Array<{ id: string; hiragana: string; romaji: string; burmese: string }>> {
   const response = await fetch(getApiUrl('/api/translate-sentences'), {
     method: 'POST',
@@ -804,7 +849,7 @@ export interface ExtractedVocabItem {
 export async function extractVocabularyFromSentence(
   japanese: string,
   burmese?: string,
-  language: 'ja' | 'en' | 'mixed' = 'ja'
+  language: 'ja' | 'en' | 'my' | 'mixed' = 'ja'
 ): Promise<ExtractedVocabItem[]> {
   const response = await fetch(getApiUrl('/api/vocab/extract'), {
     method: 'POST',

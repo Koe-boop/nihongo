@@ -2,6 +2,7 @@ import {
   BookmarkPlus,
   FileText,
   LocateFixed,
+  Mic,
   Play,
   Volume2,
 } from 'lucide-react';
@@ -13,6 +14,7 @@ import {
   computeCenteredScrollTop,
   getDistanceFromContainerCenter,
 } from '../../utils/subtitleSync';
+import { SentenceShadowingPanel } from './SentenceShadowingPanel';
 
 export function renderSynchronizedJapanese(
   sentence: TranscriptSentence,
@@ -52,6 +54,9 @@ export function renderSynchronizedJapanese(
 interface LyricsSentenceRowProps {
   sentence: TranscriptSentence;
   isActive: boolean;
+  isShadowingOpen: boolean;
+  hasNextSentence: boolean;
+  learnerLevel?: string;
   currentTime: number;
   showJapanese: boolean;
   showHiragana: boolean;
@@ -61,11 +66,17 @@ interface LyricsSentenceRowProps {
   registerRef: (id: string, el: HTMLDivElement | null) => void;
   onSelect: (sentence: TranscriptSentence) => void;
   onSaveVocab: (sentence: TranscriptSentence) => void;
+  onToggleShadowing: (sentenceId: string) => void;
+  onNextShadowing: () => void;
+  onRecordShadowingSession?: (durationSeconds: number, sentenceIndex: number) => void;
 }
 
 const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
   sentence,
   isActive,
+  isShadowingOpen,
+  hasNextSentence,
+  learnerLevel,
   currentTime,
   showJapanese,
   showHiragana,
@@ -75,6 +86,9 @@ const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
   registerRef,
   onSelect,
   onSaveVocab,
+  onToggleShadowing,
+  onNextShadowing,
+  onRecordShadowingSession,
 }: LyricsSentenceRowProps) {
   const hasTiming = typeof sentence.startTime === 'number' && Number.isFinite(sentence.startTime) &&
     typeof sentence.endTime === 'number' && Number.isFinite(sentence.endTime) && sentence.endTime > sentence.startTime;
@@ -144,6 +158,20 @@ const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
 
           <button
             type="button"
+            onClick={() => onToggleShadowing(sentence.id)}
+            aria-pressed={isShadowingOpen}
+            className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 ${
+              isShadowingOpen
+                ? 'bg-accent text-on-accent'
+                : 'bg-surface-2 hover:bg-line text-text'
+            }`}
+          >
+            <Mic className="w-3.5 h-3.5" />
+            <span>Shadow</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => onSaveVocab(sentence)}
             className="min-h-[32px] px-2.5 py-1 rounded-lg bg-accent/10 hover:bg-accent/20 text-xs font-semibold text-accent-strong dark:text-accent inline-flex items-center gap-1"
           >
@@ -175,6 +203,19 @@ const LyricsSentenceRow = React.memo(function LyricsSentenceRow({
           </p>
         )}
       </div>
+
+      {isShadowingOpen && (
+        <SentenceShadowingPanel
+          sentence={sentence}
+          learnerLevel={learnerLevel}
+          playbackRate={playbackRate}
+          hasNextSentence={hasNextSentence}
+          onPlayOriginal={() => onSelect(sentence)}
+          onNextSentence={onNextShadowing}
+          onClose={() => onToggleShadowing(sentence.id)}
+          onSessionRecorded={(dur) => onRecordShadowingSession?.(dur, sentence.index)}
+        />
+      )}
     </div>
   );
 });
@@ -199,9 +240,11 @@ export interface LyricsPanelProps {
   autoScrollEnabled: boolean;
   onToggleAutoScroll: () => void;
   playbackRate: number;
+  learnerLevel?: string;
   onSentenceClick: (sentence: TranscriptSentence) => void;
   onUploadSubtitle: () => void;
   onSaveVocab: (sentence: TranscriptSentence) => void;
+  onRecordShadowingSession?: (durationSeconds: number, sentenceIndex: number) => void;
   emptyStateContent?: React.ReactNode;
 }
 
@@ -225,9 +268,11 @@ export const LyricsPanel = React.memo(function LyricsPanel({
   autoScrollEnabled,
   onToggleAutoScroll,
   playbackRate,
+  learnerLevel,
   onSentenceClick,
   onUploadSubtitle,
   onSaveVocab,
+  onRecordShadowingSession,
   emptyStateContent,
 }: LyricsPanelProps) {
   const lyricsContainerRef = useRef<HTMLDivElement | null>(null);
@@ -237,6 +282,11 @@ export const LyricsPanel = React.memo(function LyricsPanel({
   const scrolledAwayDuringManualRef = useRef<boolean>(false);
 
   const [isManualScrollPaused, setIsManualScrollPaused] = useState(false);
+  const [shadowingSentenceId, setShadowingSentenceId] = useState<string | null>(null);
+
+  const handleToggleShadowing = useCallback((sentenceId: string) => {
+    setShadowingSentenceId((prev) => (prev === sentenceId ? null : sentenceId));
+  }, []);
 
   const registerSentenceRef = useCallback((id: string, el: HTMLDivElement | null) => {
     if (el) {
@@ -280,9 +330,10 @@ export const LyricsPanel = React.memo(function LyricsPanel({
     []
   );
 
-  // Reset scroll pause state whenever the active transcript changes (new video or SRT/VTT import)
+  // Reset scroll pause & shadowing state whenever the active transcript changes
   useEffect(() => {
     setIsManualScrollPaused(false);
+    setShadowingSentenceId(null);
     scrolledAwayDuringManualRef.current = false;
     lastCenteredIdRef.current = null;
     const container = lyricsContainerRef.current;
@@ -550,11 +601,14 @@ export const LyricsPanel = React.memo(function LyricsPanel({
         {!hasTranscript ? (
           <div className="py-2">{emptyStateContent}</div>
         ) : (
-          sentences.map((sentence) => (
+          sentences.map((sentence, idx) => (
             <LyricsSentenceRow
               key={sentence.id}
               sentence={sentence}
               isActive={highlightedSentenceId === sentence.id}
+              isShadowingOpen={shadowingSentenceId === sentence.id}
+              hasNextSentence={idx < sentences.length - 1}
+              learnerLevel={learnerLevel}
               // Only the active row uses playback time for character highlighting.
               currentTime={highlightedSentenceId === sentence.id ? currentTime : 0}
               showJapanese={showJapanese}
@@ -565,6 +619,12 @@ export const LyricsPanel = React.memo(function LyricsPanel({
               registerRef={registerSentenceRef}
               onSelect={handleSentenceSelect}
               onSaveVocab={onSaveVocab}
+              onToggleShadowing={handleToggleShadowing}
+              onNextShadowing={() => {
+                const next = sentences[idx + 1];
+                if (next) setShadowingSentenceId(next.id);
+              }}
+              onRecordShadowingSession={onRecordShadowingSession}
             />
           ))
         )}

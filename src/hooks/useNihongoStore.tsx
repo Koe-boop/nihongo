@@ -114,6 +114,21 @@ interface NihongoStoreValue {
   cancelTranscription: (materialId: string) => void;
   relinkMediaFile: (materialId: string, file: File) => Promise<boolean>;
   importSubtitleFileForMaterial: (materialId: string, file: Pick<File, 'name' | 'size' | 'text'>, language?: 'auto' | 'ja' | 'en', transferId?: string, options?: { generateHiragana?: boolean }) => Promise<boolean>;
+  savePasteTranscript: (
+    materialId: string,
+    sentences: Array<{
+      sentenceId: string;
+      japanese: string;
+      hiragana: string;
+      burmese: string;
+      english?: string;
+      startTime: number | null;
+      endTime: number | null;
+      timestampsAvailable: boolean;
+      confidence?: number;
+    }>,
+    language: "ja" | "en" | "my" | "mixed",
+  ) => Promise<boolean>;
   createTranscriptMaterial: (title: string) => Promise<LearningMaterial>;
   importExternalLink: (
     platform: 'youtube' | 'tiktok',
@@ -1520,6 +1535,104 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
     [patchMaterialStatus, pushToast, transcripts]
   );
 
+  const savePasteTranscript = useCallback(
+    async (
+      materialId: string,
+      sentences: Array<{
+        sentenceId: string;
+        japanese: string;
+        hiragana: string;
+        burmese: string;
+        english?: string;
+        startTime: number | null;
+        endTime: number | null;
+        timestampsAvailable: boolean;
+        confidence?: number;
+      }>,
+      language: "ja" | "en" | "my" | "mixed",
+    ): Promise<boolean> => {
+      const mat = materialsRef.current.find((m) => m.id === materialId);
+      if (!mat) return false;
+
+      patchMaterialStatus(mat.id, {
+        transcriptStatus: "saving",
+        transcriptStatusMessage: "Saving transcript...",
+      });
+
+      try {
+        const transcriptId = generateId("tr");
+        const stored: TranscriptSentence[] = sentences.map((item, idx) => ({
+          id: `${transcriptId}_${item.sentenceId}`,
+          sentenceId: item.sentenceId,
+          transcriptId,
+          index: idx,
+          startTime: item.startTime ?? null,
+          endTime: item.endTime ?? null,
+          timestampsAvailable: item.timestampsAvailable ?? false,
+          japanese: item.japanese,
+          hiragana: item.hiragana ?? "",
+          romaji: "",
+          burmese: item.burmese ?? "",
+          ...(item.english ? { english: item.english } : {}),
+          confidence: item.confidence,
+        }));
+
+        const transcript: Transcript = {
+          id: transcriptId,
+          materialId: mat.id,
+          videoId: mat.videoId,
+          language,
+          timestampsAvailable: stored.some((s) => s.timestampsAvailable),
+          isSample: false,
+          sentences: stored,
+          createdAt: new Date().toISOString(),
+        };
+
+        await db.saveTranscript(transcript);
+        setTranscripts((prev) => [
+          transcript,
+          ...prev.filter((t) => t.materialId !== materialId),
+        ]);
+
+        const lastEnd =
+          stored
+            .slice()
+            .reverse()
+            .find((s) => typeof s.endTime === "number")?.endTime ?? 0;
+
+        patchMaterialStatus(mat.id, {
+          transcriptId,
+          durationSeconds:
+            mat.durationSeconds > 0
+              ? mat.durationSeconds
+              : lastEnd > 0
+                ? Math.ceil(lastEnd)
+                : 0,
+          transcriptStatus: "completed",
+          transcriptStatusMessage: `${stored.length} text sentences ready`,
+          transcriptError: undefined,
+        });
+
+        pushToast({
+          type: "success",
+          title: "Transcript saved",
+          description: `${mat.title} (${stored.length} sentences)`,
+        });
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Failed to save transcript.";
+        patchMaterialStatus(mat.id, {
+          transcriptStatus: "failed",
+          transcriptStatusMessage: undefined,
+          transcriptError: msg,
+        });
+        pushToast({ type: "error", title: "Transcript save failed", description: msg });
+        return false;
+      }
+    },
+    [db, generateId, patchMaterialStatus, pushToast, setTranscripts, transcripts]
+  );
+
   const createTranscriptMaterial = useCallback(async (title: string): Promise<LearningMaterial> => {
     const now = new Date().toISOString();
     const material: LearningMaterial = {
@@ -2108,6 +2221,7 @@ export function NihongoStoreProvider({ children }: { children: React.ReactNode }
         cancelTranscription,
         relinkMediaFile,
         importSubtitleFileForMaterial,
+        savePasteTranscript,
         createTranscriptMaterial,
         importExternalLink,
         updateMaterialPosition,

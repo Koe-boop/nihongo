@@ -34,11 +34,11 @@ import { SectionHeader } from '../../components/ui/SectionHeader';
 import { YouTubePlayerHandle, YouTubeSyncPlayer } from '../../components/YouTubeSyncPlayer';
 import { useNihongoStore } from '../../hooks/useNihongoStore';
 import { useToast } from '../../hooks/useToast';
-import { checkLocalWhisperBridge, isLocalWhisperSupported, transcribeWithLocalWhisper, type LocalWhisperProgress } from '../../services/localWhisperBridge';
 import { getApiUrl } from '../../utils/apiConfig';
 import {
   ExtractedVocabItem,
   extractVocabularyFromSentence,
+  transcribeText,
 } from '../../services/aiArchitecture';
 import {
   JLPTLevel,
@@ -139,10 +139,13 @@ export function ListeningStudio() {
     cancelTranscription,
     relinkMediaFile,
     importSubtitleFileForMaterial,
+    savePasteTranscript,
     importExternalLink,
     updateMaterialPosition,
     deleteMaterial,
     addListeningTime,
+    recordPracticeCount,
+    recordShadowingSession,
     saveVocabulary,
     openMaterialInStudio,
     subtitleTransfer,
@@ -187,22 +190,29 @@ export function ListeningStudio() {
   const [showMobileLibrary, setShowMobileLibrary] = useState(false);
   const [detailPlayerOpen, setDetailPlayerOpen] = useState(false);
   const [transcriptDraft, setTranscriptDraft] = useState('');
-  const [transcriptLanguage, setTranscriptLanguage] = useState<'auto' | 'ja' | 'en'>('auto');
+  const [transcriptLanguage, setTranscriptLanguage] = useState<'auto' | 'ja' | 'my' | 'en'>('auto');
   const [showTranscriptImport, setShowTranscriptImport] = useState(false);
   const [editingTranscript, setEditingTranscript] = useState(false);
+  const [geminiPasteBusy, setGeminiPasteBusy] = useState(false);
+  const [geminiPasteResult, setGeminiPasteResult] = useState<{
+    language: "ja" | "en" | "my" | "mixed";
+    sentences: Array<{
+      sentenceId: string;
+      japanese: string;
+      hiragana: string;
+      burmese: string;
+      english?: string;
+      startTime: number | null;
+      endTime: number | null;
+      timestampsAvailable: boolean;
+      confidence?: number;
+    }>;
+  } | null>(null);
+  const [geminiPasteError, setGeminiPasteError] = useState<string | null>(null);
+  const [isSavingGeminiPaste, setIsSavingGeminiPaste] = useState(false);
   const [isRegeneratingHiragana, setIsRegeneratingHiragana] = useState(false);
   const [transferConflict, setTransferConflict] = useState(false);
   const [isSavingSubtitleTransfer, setIsSavingSubtitleTransfer] = useState(false);
-  const [whisperToken, setWhisperToken] = useState('');
-  const [whisperConnected, setWhisperConnected] = useState(false);
-  const [whisperBusy, setWhisperBusy] = useState(false);
-  const [whisperProgress, setWhisperProgress] = useState<LocalWhisperProgress | null>(null);
-  const [whisperError, setWhisperError] = useState<string | null>(null);
-  const [whisperFile, setWhisperFile] = useState<File | null>(null);
-  const [pendingWhisperImport, setPendingWhisperImport] = useState<{ materialId: string; srt: string; replaceRequired: boolean } | null>(null);
-  const [showWhisperReplaceConfirm, setShowWhisperReplaceConfirm] = useState(false);
-  const whisperAbortRef = useRef<AbortController | null>(null);
-  const whisperFileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedSentenceId, setSelectedSentenceId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -242,6 +252,8 @@ export function ListeningStudio() {
   const selectMaterial = useCallback((material: LearningMaterial) => {
     setSelectedMaterialId(material.id);
     setDetailPlayerOpen(material.sourceType === 'youtube');
+    setGeminiPasteResult(null);
+    setGeminiPasteError(null);
   }, [setSelectedMaterialId]);
 
   const activeTranscript = useMemo(
@@ -251,72 +263,6 @@ export function ListeningStudio() {
         : null,
     [transcripts, activeMaterial]
   );
-
-  const handleWhisperHealthCheck = async () => {
-    setWhisperError(null);
-    setWhisperConnected(false);
-    if (!whisperToken.trim()) {
-      setWhisperError('Enter the one-time token printed by the Local Whisper Bridge.');
-      return;
-    }
-    try {
-      await checkLocalWhisperBridge(whisperToken.trim());
-      setWhisperConnected(true);
-    } catch (error) {
-      setWhisperError(error instanceof Error ? error.message : 'Could not connect to the local Whisper Bridge.');
-    }
-  };
-
-  const handleWhisperTranscription = async () => {
-    if (!activeMaterial || !whisperFile || whisperBusy) return;
-    const validation = validateAudioFile(whisperFile);
-    if (!validation.valid) {
-      setWhisperError(validation.reason ?? 'Choose a supported audio or video file.');
-      return;
-    }
-    if (!whisperToken.trim()) {
-      setWhisperError('Enter the one-time token printed by the Local Whisper Bridge.');
-      return;
-    }
-    const targetMaterialId = activeMaterial.id;
-    const hadTranscript = transcripts.some((transcript) => transcript.materialId === targetMaterialId);
-    const controller = new AbortController();
-    whisperAbortRef.current = controller;
-    setWhisperBusy(true);
-    setWhisperError(null);
-    setWhisperProgress({ stage: 'receiving', message: 'Connecting to the local Whisper Bridge…' });
-    try {
-      const srt = await transcribeWithLocalWhisper(whisperFile, whisperToken.trim(), controller.signal, setWhisperProgress);
-      setPendingWhisperImport({ materialId: targetMaterialId, srt, replaceRequired: hadTranscript });
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') setWhisperProgress(null);
-      else setWhisperError(error instanceof Error ? error.message : 'Local Japanese transcription failed. You can retry.');
-    } finally {
-      if (whisperAbortRef.current === controller) whisperAbortRef.current = null;
-      setWhisperBusy(false);
-    }
-  };
-
-  const saveWhisperTranscript = async (replaceConfirmed = false) => {
-    if (!pendingWhisperImport) return;
-    const existingTranscript = transcripts.some((transcript) => transcript.materialId === pendingWhisperImport.materialId);
-    if ((pendingWhisperImport.replaceRequired || existingTranscript) && !replaceConfirmed) {
-      setShowWhisperReplaceConfirm(true);
-      return;
-    }
-    const srt = pendingWhisperImport.srt;
-    const file = { name: 'whisper-japanese.srt', size: new Blob([srt]).size, text: async () => srt };
-    const transferId = `local-whisper-${pendingWhisperImport.materialId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const saved = await importSubtitleFileForMaterial(pendingWhisperImport.materialId, file, 'ja', transferId, { generateHiragana: false });
-    if (saved) {
-      setPendingWhisperImport(null);
-      setWhisperProgress({ stage: 'completed', message: 'Japanese transcript saved to this material.' });
-      setShowWhisperReplaceConfirm(false);
-      setWhisperError(null);
-    } else {
-      setWhisperError('The transcript was not saved. Confirm that the original Listening material still exists, then retry.');
-    }
-  };
 
   useEffect(() => {
     if (!subtitleTransfer) return;
@@ -362,7 +308,7 @@ export function ListeningStudio() {
       if (!target) return;
       setSelectedMaterialId(target.id);
       const file = new File([transcriptDraft], subtitleTransfer.fileName, { type: subtitleTransfer.fileName.toLowerCase().endsWith('.vtt') ? 'text/vtt' : 'application/x-subrip' });
-      const saved = await importSubtitleFileForMaterial(target.id, file, transcriptLanguage, subtitleTransfer.id);
+      const saved = await importSubtitleFileForMaterial(target.id, file, transcriptLanguage === 'my' ? 'auto' : transcriptLanguage, subtitleTransfer.id);
       if (saved) {
         clearSubtitleTransfer();
         setTransferConflict(false);
@@ -396,6 +342,48 @@ export function ListeningStudio() {
       pushToast({ type: 'error', title: 'Hiragana regeneration failed', description: 'The local Japanese dictionary could not be loaded. Your transcript draft was left unchanged.' });
     } finally {
       setIsRegeneratingHiragana(false);
+    }
+  };
+
+  const handleProcessPasteWithGemini = async () => {
+    if (!transcriptDraft.trim() || geminiPasteBusy || !activeMaterial) return;
+    setGeminiPasteBusy(true);
+    setGeminiPasteError(null);
+    setGeminiPasteResult(null);
+    try {
+      const result = await transcribeText(
+        transcriptDraft,
+        transcriptLanguage === "auto" ? undefined : transcriptLanguage,
+      );
+      setGeminiPasteResult(result);
+    } catch (err) {
+      setGeminiPasteError(
+        err instanceof Error ? err.message : "Text processing failed.",
+      );
+    } finally {
+      setGeminiPasteBusy(false);
+    }
+  };
+
+  const handleSaveGeminiPaste = async () => {
+    if (!geminiPasteResult || !activeMaterial) return;
+    setIsSavingGeminiPaste(true);
+    try {
+      const ok = await savePasteTranscript(
+        activeMaterial.id,
+        geminiPasteResult.sentences,
+        geminiPasteResult.language,
+      );
+      if (ok) {
+        setGeminiPasteResult(null);
+        setGeminiPasteError(null);
+        setTranscriptDraft("");
+        setShowTranscriptImport(false);
+      }
+    } catch {
+      setGeminiPasteError("Failed to save transcript.");
+    } finally {
+      setIsSavingGeminiPaste(false);
     }
   };
 
@@ -1333,63 +1321,62 @@ export function ListeningStudio() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold">Transcript input</h2>
                   <div className="flex gap-2">
-                    <select aria-label="Transcript language" value={transcriptLanguage} onChange={(e) => setTranscriptLanguage(e.target.value as 'auto'|'ja'|'en')} className="rounded-lg border-stone-700 bg-chrome px-2 py-1 text-xs"><option value="auto">Auto Detect</option><option value="ja">Japanese</option><option value="en">English</option></select>
-                    {activeTranscript && <button type="button" onClick={() => { setTranscriptDraft(serializeTranscriptForEditing(activeTranscript.sentences)); setTranscriptLanguage(activeTranscript.language === 'en' ? 'en' : 'ja'); setShowTranscriptImport(true); setEditingTranscript(true); }} className="rounded-lg border-stone-700 px-3 py-1 text-xs hover:bg-chrome-2">Edit Transcript</button>}
+                    <select aria-label="Transcript language" value={transcriptLanguage} onChange={(e) => setTranscriptLanguage(e.target.value as 'auto'|'ja'|'my'|'en')} className="rounded-lg border-stone-700 bg-chrome px-2 py-1 text-xs"><option value="auto">Auto Detect</option><option value="ja">Japanese</option><option value="my">Burmese</option><option value="en">English</option></select>
+                    {activeTranscript && <button type="button" onClick={() => { setTranscriptDraft(serializeTranscriptForEditing(activeTranscript.sentences)); setTranscriptLanguage(activeTranscript.language === 'en' ? 'en' : activeTranscript.language === 'my' ? 'my' : 'ja'); setShowTranscriptImport(true); setEditingTranscript(true); }} className="rounded-lg border-stone-700 px-3 py-1 text-xs hover:bg-chrome-2">Edit Transcript</button>}
                     <button type="button" onClick={() => { setEditingTranscript(false); setShowTranscriptImport((v) => !v); }} className="rounded-lg border-stone-700 px-3 py-1 text-xs hover:bg-chrome-2">{showTranscriptImport ? 'Close' : 'Paste Text'}</button>
                     <button type="button" onClick={handleOpenSubtitlePicker} className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Upload SRT/VTT</button>
+                    {activeMaterial && !geminiPasteResult && <button type="button" disabled={geminiPasteBusy || !transcriptDraft.trim()} onClick={handleProcessPasteWithGemini} className={`rounded-lg border-stone-700 px-3 py-1 text-xs font-semibold ${geminiPasteBusy ? 'bg-chrome-2 text-text-muted' : 'bg-accent hover:bg-accent-strong text-on-accent'}`}>{geminiPasteBusy ? 'Processing…' : 'Process with Gemini'}</button>}
                   </div>
                 </div>
-                {isLocalWhisperSupported() && (
-                <div className="mt-3 rounded-lg border-stone-700 bg-chrome/70 p-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-stone-100">Local Whisper (Japanese)</span>
-                    <span className="text-[11px] text-stone-400">Only select media you are authorized to process. It stays on this device; YouTube URLs are not processed.</span>
-                  </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <input
-                      aria-label="Local Whisper one-time token"
-                      type="password"
-                      autoComplete="off"
-                      value={whisperToken}
-                      onChange={(event) => { setWhisperToken(event.target.value); setWhisperConnected(false); }}
-                      placeholder="Paste bridge token"
-                      className="min-h-10 min-w-0 flex-1 rounded-lg border-stone-700 bg-chrome px-3 py-2 text-xs text-stone-100"
-                    />
-                    <button type="button" onClick={() => void handleWhisperHealthCheck()} disabled={!whisperToken.trim() || whisperBusy} className="min-h-10 rounded-lg border-stone-600 px-3 py-2 text-xs font-semibold hover:bg-chrome-2 disabled:opacity-50">{whisperConnected ? 'Connected' : 'Connect'}</button>
-                    <input
-                      ref={whisperFileInputRef}
-                      type="file"
-                      accept=".mp3,.m4a,.wav,.aac,.ogg,.flac,.opus,.mp4,.webm,.m4v,.mov,.mkv,audio/*,video/*"
-                      className="sr-only"
-                      onChange={(event) => {
-                        const file = event.currentTarget.files?.[0] ?? null;
-                        event.currentTarget.value = '';
-                        if (!file) return;
-                        const validation = validateAudioFile(file);
-                        if (!validation.valid) { setWhisperError(validation.reason ?? 'Choose a supported media file.'); return; }
-                        setWhisperError(null);
-                        setWhisperFile(file);
-                      }}
-                    />
-                    <button type="button" onClick={() => whisperFileInputRef.current?.click()} disabled={whisperBusy} className="min-h-10 rounded-lg border-stone-600 px-3 py-2 text-xs font-semibold hover:bg-chrome-2 disabled:opacity-50">{whisperFile ? 'Choose another file' : 'Select local audio/video'}</button>
-                    <button type="button" onClick={() => void handleWhisperTranscription()} disabled={!whisperConnected || !whisperFile || whisperBusy} className="min-h-10 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent disabled:opacity-50">{whisperBusy ? 'Transcribing…' : 'Transcribe Japanese'}</button>
-                    {whisperBusy && <button type="button" onClick={() => whisperAbortRef.current?.abort()} className="min-h-10 rounded-lg border-danger/40 px-3 py-2 text-xs font-semibold text-red-200 dark:text-danger">Cancel</button>}
-                  </div>
-                  {whisperFile && <p className="mt-1 text-[11px] text-stone-400">{whisperFile.name} · {formatBytes(whisperFile.size)}</p>}
-                  {whisperProgress && <p role="status" className="mt-2 text-xs text-accent">{whisperProgress.message ?? whisperProgress.stage}</p>}
-                  {whisperError && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs text-red-300 dark:text-danger"><span>{whisperError}</span>{whisperFile && whisperConnected && !whisperBusy && <button type="button" onClick={() => void handleWhisperTranscription()} className="underline underline-offset-2">Retry</button>}</div>}
-                  {pendingWhisperImport && <div className="mt-3 rounded-lg border-emerald-800 dark:border-success/40 bg-emerald-950/30 dark:bg-success-soft p-3">
-                    <p className="text-emerald-200 dark:text-success">Japanese SRT ready · {pendingWhisperImport.materialId === activeMaterial.id ? activeMaterial.title : 'original selected material'}</p>
-                    <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap text-[11px] text-stone-300">{pendingWhisperImport.srt.slice(0, 1200)}</pre>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <button type="button" onClick={() => void saveWhisperTranscript()} className="min-h-10 rounded-lg bg-success px-3 py-2 text-xs font-semibold text-white dark:text-stone-950">{pendingWhisperImport.replaceRequired ? 'Replace existing transcript' : 'Save transcript'}</button>
-                      <button type="button" onClick={() => setPendingWhisperImport(null)} className="min-h-10 rounded-lg border-stone-600 px-3 py-2 text-xs">Discard result</button>
-                    </div>
-                  </div>}
-                </div>
-                )}
-                {showTranscriptImport && <div className="mt-3 space-y-2">{subtitleTransfer && <div className="rounded-lg border-accent/40 bg-accent/10 px-3 py-2 text-accent">{subtitleTransfer.fileName} received · timestamps will be preserved.</div>}<textarea aria-label="Transcript text" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} placeholder="Paste or edit transcript text here…" className="min-h-24 w-full rounded-lg border-stone-700 bg-chrome p-3 text-sm"/>{editingTranscript && activeTranscript && !subtitleTransfer && <button type="button" disabled={isRegeneratingHiragana} onClick={() => void handleRegenerateDraftHiragana()} className="rounded-lg border-accent/40 px-3 py-2 text-xs font-semibold text-accent disabled:opacity-50">{isRegeneratingHiragana ? 'Generating readings?' : 'Regenerate all Hiragana'}</button>}<div className="flex items-center justify-between gap-2"><span className="text-xs text-stone-400">{transcriptDraft.length.toLocaleString()} characters {subtitleTransfer ? '· timestamped subtitle' : '· timestamps unavailable'}</span>{subtitleTransfer ? <button type="button" disabled={!transcriptDraft.trim() || isSavingSubtitleTransfer} onClick={() => { if (activeTranscript && !transferConflict) setTransferConflict(true); else void saveSubtitleTransfer(false); }} className="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white dark:text-stone-950 disabled:opacity-50">Review and Save</button> : <button type="button" disabled={!transcriptDraft.trim()} onClick={() => { const source = { name: 'manual.txt', size: transcriptDraft.length, text: async () => transcriptDraft }; void importSubtitleFileForMaterial(activeMaterial.id, source, transcriptLanguage).then((ok) => { if (ok) setShowTranscriptImport(false); }); }} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent disabled:opacity-50">Import and Save</button>}</div>{transferConflict && <div className="flex flex-wrap items-center gap-2 rounded-lg border-accent/40 bg-accent/10 p-3 text-xs"><span className="mr-auto">This item already has a transcript. Replace it or save this transfer as a separate Listening item?</span><button type="button" onClick={() => void saveSubtitleTransfer(false)} className="rounded-md bg-accent px-3 py-2 font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Replace transcript</button><button type="button" onClick={() => void saveSubtitleTransfer(true)} className="rounded-md bg-accent px-3 py-2 font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Save as new item</button><button type="button" onClick={() => setTransferConflict(false)} className="rounded-md border-stone-600 px-3 py-2">Cancel</button></div>}</div>}
+                {showTranscriptImport && <div className="mt-3 space-y-2">{subtitleTransfer && <div className="rounded-lg border-accent/40 bg-accent/10 px-3 py-2 text-accent">{subtitleTransfer.fileName} received · timestamps will be preserved.</div>}<textarea aria-label="Transcript text" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} placeholder="Paste or edit transcript text here…" className="min-h-24 w-full rounded-lg border-stone-700 bg-chrome p-3 text-sm"/>{editingTranscript && activeTranscript && !subtitleTransfer && <button type="button" disabled={isRegeneratingHiragana} onClick={() => void handleRegenerateDraftHiragana()} className="rounded-lg border-accent/40 px-3 py-2 text-xs font-semibold text-accent disabled:opacity-50">{isRegeneratingHiragana ? 'Generating readings?' : 'Regenerate all Hiragana'}</button>}<div className="flex items-center justify-between gap-2"><span className="text-xs text-stone-400">{transcriptDraft.length.toLocaleString()} characters {subtitleTransfer ? '· timestamped subtitle' : '· timestamps unavailable'}</span>{subtitleTransfer ? <button type="button" disabled={!transcriptDraft.trim() || isSavingSubtitleTransfer} onClick={() => { if (activeTranscript && !transferConflict) setTransferConflict(true); else void saveSubtitleTransfer(false); }} className="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white dark:text-stone-950 disabled:opacity-50">Review and Save</button> : <button type="button" disabled={!transcriptDraft.trim()} onClick={() => { const source = { name: 'manual.txt', size: transcriptDraft.length, text: async () => transcriptDraft }; void importSubtitleFileForMaterial(activeMaterial.id, source, transcriptLanguage === 'my' ? 'auto' : transcriptLanguage).then((ok) => { if (ok) setShowTranscriptImport(false); }); }} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent disabled:opacity-50">Import and Save</button>}</div>{transferConflict && <div className="flex flex-wrap items-center gap-2 rounded-lg border-accent/40 bg-accent/10 p-3 text-xs"><span className="mr-auto">This item already has a transcript. Replace it or save this transfer as a separate Listening item?</span><button type="button" onClick={() => void saveSubtitleTransfer(false)} className="rounded-md bg-accent px-3 py-2 font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Replace transcript</button><button type="button" onClick={() => void saveSubtitleTransfer(true)} className="rounded-md bg-accent px-3 py-2 font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Save as new item</button><button type="button" onClick={() => setTransferConflict(false)} className="rounded-md border-stone-600 px-3 py-2">Cancel</button></div>}</div>}
               </section>
+
+              {geminiPasteResult && (
+                <div className="mt-3 rounded-lg border-accent/40 bg-accent/10 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-accent">
+                      Gemini · {geminiPasteResult.language.toUpperCase()} ·{' '}
+                      {geminiPasteResult.sentences.length} sentences
+                    </span>
+                    {geminiPasteError && (
+                      <span className="text-xs text-danger">{geminiPasteError}</span>
+                    )}
+                  </div>
+                  <div className="max-h-48 overflow-y-auto rounded-lg bg-chrome p-2 text-xs space-y-1">
+                    {geminiPasteResult.sentences.map((s) => (
+                      <div key={s.sentenceId} className="flex flex-wrap gap-1.5">
+                        <span className="font-jp text-text">{s.japanese}</span>
+                        {s.hiragana && (
+                          <span className="font-jp text-accent-strong">{s.hiragana}</span>
+                        )}
+                        {s.burmese && (
+                          <span className="font-mm text-text-muted">{s.burmese}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isSavingGeminiPaste}
+                      onClick={handleSaveGeminiPaste}
+                      className="min-h-[34px] rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
+                    >
+                      Save as Transcript
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGeminiPasteResult(null);
+                        setGeminiPasteError(null);
+                      }}
+                      className="min-h-[34px] rounded-lg border-stone-700 px-3 py-1 text-xs font-semibold text-text hover:bg-chrome-2"
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              )}
               {/* Hidden Subtitle File Input (.srt / .vtt / .txt) */}
               <input
                 ref={subtitleInputRef}
@@ -1399,7 +1386,7 @@ export function ListeningStudio() {
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file && activeMaterial) {
-                    void importSubtitleFileForMaterial(activeMaterial.id, file, transcriptLanguage);
+                    void importSubtitleFileForMaterial(activeMaterial.id, file, transcriptLanguage === 'my' ? 'auto' : transcriptLanguage);
                   }
                   e.currentTarget.value = '';
                 }}
@@ -1451,9 +1438,20 @@ export function ListeningStudio() {
                 autoScrollEnabled={autoScrollEnabled}
                 onToggleAutoScroll={handleToggleAutoScroll}
                 playbackRate={playbackRate}
+                learnerLevel={activeMaterial.level}
                 onSentenceClick={handleSentenceClick}
                 onUploadSubtitle={handleOpenSubtitlePicker}
                 onSaveVocab={openSaveVocabFromSentence}
+                onRecordShadowingSession={(durationSec, sentenceIdx) => {
+                  void recordPracticeCount('shadowing', durationSec, activeMaterial.id);
+                  void recordShadowingSession(
+                    activeMaterial.id,
+                    'record-compare',
+                    1,
+                    durationSec,
+                    sentenceIdx,
+                  );
+                }}
                 emptyStateContent={
                   !isProcessing &&
                   activeMaterial.transcriptStatus !== 'failed' &&
@@ -1993,14 +1991,6 @@ export function ListeningStudio() {
           }
           setMaterialToDelete(null);
         }}
-      />
-      <ConfirmDialog
-        open={showWhisperReplaceConfirm}
-        title="Replace existing transcript?"
-        description="A transcript is already saved for this material. Continuing will replace its Japanese cue text and timestamps with the locally generated SRT. Existing matching Burmese and Hiragana fields are retained where the importer can match the cues."
-        confirmLabel="Replace transcript"
-        onCancel={() => setShowWhisperReplaceConfirm(false)}
-        onConfirm={() => void saveWhisperTranscript(true)}
       />
     </div>
   );
