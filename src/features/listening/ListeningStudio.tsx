@@ -963,7 +963,7 @@ export function ListeningStudio() {
           onPlayStateChange={setIsPlaying}
           onSeek={seekTo}
           onSentenceClick={handleSentenceClick}
-          transcriptInput={transcriptInput}
+          transcriptInput={null}
         />
       </div>
     );
