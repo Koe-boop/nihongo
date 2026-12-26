@@ -38,7 +38,10 @@ import { getApiUrl } from '../../utils/apiConfig';
 import {
   ExtractedVocabItem,
   extractVocabularyFromSentence,
+  transcribeMediaFile,
   transcribeText,
+  transcribeYouTubeWithGemini,
+  YouTubeGeminiRequestError,
 } from '../../services/aiArchitecture';
 import {
   JLPTLevel,
@@ -49,6 +52,15 @@ import { formatBytes, formatTime, parseYouTubeUrl, validateAudioFile } from '../
 import { findActiveSubtitleSentence } from '../../utils/subtitleSync';
 import { parseTranscriptImportFile, serializeTranscriptForEditing } from '../../utils/subtitleParser';
 import { addMissingTranscriptHiragana } from '../../services/transcriptHiragana';
+import { GeminiProcessButton } from './GeminiProcessButton';
+import {
+  canProcessWithGemini,
+  getYouTubeGeminiSource,
+  getYouTubeSeekTime,
+  InFlightGuard,
+  mapYouTubeGeminiSentences,
+  prepareYouTubeGeminiRequest,
+} from './geminiTranscript';
 import { LyricsPanel, renderSynchronizedJapanese } from './LyricsPanel';
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -68,11 +80,13 @@ interface VideoDetailPlayerProps {
   onPlayStateChange: (playing: boolean) => void;
   onSeek: (seconds: number) => void;
   onSentenceClick: (sentence: TranscriptSentence) => void;
+  transcriptInput?: React.ReactNode;
 }
 
 function VideoDetailPlayer({
   material, videoId, sentences, duration, currentTime, playbackRate, playerRef,
   onBack, onReady, onTimeUpdate, onPlayStateChange, onSeek, onSentenceClick,
+  transcriptInput,
 }: VideoDetailPlayerProps) {
   const rowsRef = useRef(new Map<string, HTMLButtonElement>());
   const orderedSentences = useMemo(
@@ -108,6 +122,11 @@ function VideoDetailPlayer({
         />
         {duration > 0 && <div className="px-1 pt-2"><input type="range" aria-label="Video progress" min={0} max={duration} step={0.25} value={Math.min(currentTime, duration)} onChange={(event) => onSeek(Number(event.target.value))} className="w-full accent-accent" /><div className="flex justify-between font-mono text-[11px] text-text-muted dark:text-stone-400"><span>{formatTime(currentTime)}</span><span>{formatTime(duration)}</span></div></div>}
       </div>
+      {transcriptInput && (
+        <div className="shrink-0 w-full max-w-4xl mx-auto px-2 py-2 sm:px-5 sm:py-4">
+          {transcriptInput}
+        </div>
+      )}
       <div className="shrink-0 flex items-center justify-between border-y border-line dark:border-stone-800 px-4 py-2 sm:px-5">
         <h2 className="text-sm font-semibold">Transcript</h2><span className="text-xs text-text-muted dark:text-stone-400">{orderedSentences.length} sentences</span>
       </div>
@@ -171,6 +190,7 @@ export function ListeningStudio() {
   // Media player state (supports local audio/video + official YouTube IFrame API)
   const mediaRef = useRef<HTMLVideoElement | null>(null);
   const ytPlayerRef = useRef<YouTubePlayerHandle | null>(null);
+  const [youtubePlayerReady, setYoutubePlayerReady] = useState(false);
   const [mediaObjectUrl, setMediaObjectUrl] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -209,11 +229,13 @@ export function ListeningStudio() {
     }>;
   } | null>(null);
   const [geminiPasteError, setGeminiPasteError] = useState<string | null>(null);
+  const [geminiPasteProgress, setGeminiPasteProgress] = useState<string | null>(null);
   const [isSavingGeminiPaste, setIsSavingGeminiPaste] = useState(false);
   const [isRegeneratingHiragana, setIsRegeneratingHiragana] = useState(false);
   const [transferConflict, setTransferConflict] = useState(false);
   const [isSavingSubtitleTransfer, setIsSavingSubtitleTransfer] = useState(false);
   const [selectedSentenceId, setSelectedSentenceId] = useState<string | null>(null);
+  const geminiInFlightRef = useRef(new InFlightGuard());
 
   useEffect(() => {
     if (!detailPlayerOpen) return;
@@ -249,9 +271,29 @@ export function ListeningStudio() {
     [materials, selectedMaterialId]
   );
 
+  const activeMaterialIdRef = useRef(activeMaterial?.id);
+  activeMaterialIdRef.current = activeMaterial?.id;
+  const previousMaterialIdRef = useRef(activeMaterial?.id);
+  useEffect(() => {
+    if (previousMaterialIdRef.current === activeMaterial?.id) return;
+    previousMaterialIdRef.current = activeMaterial?.id;
+    setTranscriptDraft('');
+    setShowTranscriptImport(false);
+    setEditingTranscript(false);
+  }, [activeMaterial?.id]);
+
+  const canProcessMaterialAudio = Boolean(
+    activeMaterial &&
+      (activeMaterial.sourceType === 'audio-file' || activeMaterial.sourceType === 'video-file') &&
+      (activeMaterial.audioFileId || activeMaterial.serverMediaKey)
+  );
+
   const selectMaterial = useCallback((material: LearningMaterial) => {
     setSelectedMaterialId(material.id);
     setDetailPlayerOpen(material.sourceType === 'youtube');
+    setTranscriptDraft('');
+    setShowTranscriptImport(false);
+    setEditingTranscript(false);
     setGeminiPasteResult(null);
     setGeminiPasteError(null);
   }, [setSelectedMaterialId]);
@@ -263,6 +305,12 @@ export function ListeningStudio() {
         : null,
     [transcripts, activeMaterial]
   );
+
+  const youtubeGeminiSource = useMemo(
+    () => getYouTubeGeminiSource(activeMaterial),
+    [activeMaterial],
+  );
+  const transcriptSourceText = transcriptDraft;
 
   useEffect(() => {
     if (!subtitleTransfer) return;
@@ -346,22 +394,122 @@ export function ListeningStudio() {
   };
 
   const handleProcessPasteWithGemini = async () => {
-    if (!transcriptDraft.trim() || geminiPasteBusy || !activeMaterial) return;
+    if (!activeMaterial || !geminiInFlightRef.current.tryStart()) return;
+    const requestMaterialId = activeMaterial.id;
+    const isCurrentRequestMaterial = () => activeMaterialIdRef.current === requestMaterialId;
     setGeminiPasteBusy(true);
     setGeminiPasteError(null);
-    setGeminiPasteResult(null);
+    setGeminiPasteProgress(null);
     try {
-      const result = await transcribeText(
-        transcriptDraft,
-        transcriptLanguage === "auto" ? undefined : transcriptLanguage,
+      if (youtubeGeminiSource) {
+        const preparation = prepareYouTubeGeminiRequest(youtubeGeminiSource);
+        setGeminiPasteResult(null);
+        setGeminiPasteProgress('Sending YouTube video to Gemini...');
+        // Guest-accessible endpoint: plain fetch, no session required.
+        const result = await transcribeYouTubeWithGemini(preparation.input);
+        if (!isCurrentRequestMaterial()) return;
+        const sentences = mapYouTubeGeminiSentences(result);
+        if (activeTranscript) {
+          setGeminiPasteResult({ language: result.language, sentences });
+          return;
+        }
+        setGeminiPasteProgress('Saving Japanese, Hiragana, and Burmese transcript...');
+        const saved = await savePasteTranscript(
+          activeMaterial.id,
+          sentences,
+          result.language,
+        );
+        if (!isCurrentRequestMaterial()) return;
+        if (!saved) {
+          throw new Error('Gemini returned a transcript, but it could not be saved. Please try again.');
+        }
+        setTranscriptDraft('');
+        setShowTranscriptImport(false);
+        setEditingTranscript(false);
+        return;
+      }
+
+      const hasDraftText = transcriptDraft.trim().length > 0;
+      const textToProcess = hasDraftText || !canProcessMaterialAudio
+        ? transcriptSourceText
+        : '';
+      if (textToProcess) {
+        setGeminiPasteResult(null);
+        const result = await transcribeText(
+          textToProcess,
+          transcriptLanguage === 'auto' ? undefined : transcriptLanguage,
+        );
+        if (!isCurrentRequestMaterial()) return;
+        setGeminiPasteResult(result);
+        return;
+      }
+      if (!canProcessMaterialAudio) {
+        setGeminiPasteError('Add transcript text or import an audio/video file before processing.');
+        return;
+      }
+
+      setGeminiPasteResult(null);
+      // No pasted text: send the imported audio itself to the Gemini
+      // transcription pipeline (POST /api/transcribe) and map the NDJSON
+      // result into the existing paste-result model.
+      const audioUrl = await getMaterialAudioUrl(activeMaterial);
+      if (!audioUrl) {
+        throw new Error('No imported audio is available for this item.');
+      }
+      let audioBlob: Blob;
+      try {
+        const audioResponse = await fetch(audioUrl);
+        if (!audioResponse.ok) {
+          throw new Error(`Failed to load the imported audio (HTTP ${audioResponse.status}).`);
+        }
+        audioBlob = await audioResponse.blob();
+      } finally {
+        if (audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
+      }
+      let audioLanguage: 'ja' | 'en' | 'my' | 'mixed' = 'ja';
+      const generated = await transcribeMediaFile(
+        audioBlob,
+        activeMaterial.fileName || 'imported-audio',
+        audioBlob.type || 'audio/mpeg',
+        activeMaterial.durationSeconds || 0,
+        (evt) => {
+          if (isCurrentRequestMaterial()) {
+            setGeminiPasteProgress(evt.message || evt.stage);
+          }
+          if (evt.stage === 'completed' && evt.language) {
+            if (evt.language === 'en' || evt.language === 'my' || evt.language === 'mixed' || evt.language === 'ja') {
+              audioLanguage = evt.language;
+            }
+          }
+        }
       );
-      setGeminiPasteResult(result);
+      if (!isCurrentRequestMaterial()) return;
+      setGeminiPasteResult({
+        language: audioLanguage,
+        sentences: generated.map((item) => ({
+          sentenceId: item.sentenceId,
+          japanese: item.japanese,
+          hiragana: item.hiragana,
+          burmese: item.burmese,
+          startTime: item.startTime,
+          endTime: item.endTime,
+          timestampsAvailable:
+            item.timestampsAvailable ?? (item.startTime !== null && item.endTime !== null),
+          confidence: item.confidence,
+        })),
+      });
     } catch (err) {
-      setGeminiPasteError(
-        err instanceof Error ? err.message : "Text processing failed.",
-      );
+      if (isCurrentRequestMaterial()) {
+        setGeminiPasteError(
+          err instanceof YouTubeGeminiRequestError || err instanceof Error
+            ? err.message
+            : 'Gemini processing failed.',
+        );
+      }
     } finally {
+      geminiInFlightRef.current.finish();
       setGeminiPasteBusy(false);
+      setGeminiPasteProgress(null);
     }
   };
 
@@ -395,6 +543,10 @@ export function ListeningStudio() {
     }
     return null;
   }, [activeMaterial]);
+
+  useEffect(() => {
+    setYoutubePlayerReady(false);
+  }, [activeMaterial?.id, youtubeVideoId, detailPlayerOpen]);
 
   // Load audio/video blob URL when active material changes
   useEffect(() => {
@@ -524,8 +676,18 @@ export function ListeningStudio() {
         return;
       }
       if (activeMaterial?.sourceType === 'youtube' && youtubeVideoId) {
-        ytPlayerRef.current?.seekTo(sentence.startTime, true);
-        setCurrentTime(sentence.startTime);
+        const startTime = getYouTubeSeekTime(sentence.startTime);
+        if (startTime === null) return;
+        if (!youtubePlayerReady || !ytPlayerRef.current) {
+          pushToast({
+            type: 'warning',
+            title: 'Video is not ready',
+            description: 'Wait for the YouTube player to finish loading, then try again.',
+          });
+          return;
+        }
+        ytPlayerRef.current.seekTo(startTime, true);
+        setCurrentTime(startTime);
         setIsPlaying(true);
         return;
       }
@@ -541,7 +703,7 @@ export function ListeningStudio() {
         }
       }
     },
-    [activeMaterial?.sourceType, mediaObjectUrl, youtubeVideoId]
+    [activeMaterial?.sourceType, mediaObjectUrl, youtubeVideoId, youtubePlayerReady]
   );
 
   const handleConfirmImport = async (e: React.FormEvent) => {
@@ -658,6 +820,106 @@ export function ListeningStudio() {
   };
 
   const isProcessing = isMaterialProcessing(activeMaterial?.transcriptStatus);
+  const canProcessGemini = canProcessWithGemini({
+    isProcessing: geminiPasteBusy || isSavingGeminiPaste,
+    hasValidYouTubeVideo: Boolean(youtubeGeminiSource),
+    hasUploadedAudio: canProcessMaterialAudio,
+    hasTranscriptText: Boolean(transcriptSourceText.trim()),
+    hasActiveMaterial: Boolean(activeMaterial),
+  });
+
+  const transcriptInput = activeMaterial ? (
+    <>
+              <section className="shrink-0 rounded-xl border-stone-800 bg-chrome p-3 text-stone-100">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">Transcript input</h2>
+                  <div className="flex gap-2">
+                    <select aria-label="Transcript language" value={transcriptLanguage} onChange={(e) => setTranscriptLanguage(e.target.value as 'auto'|'ja'|'my'|'en')} className="rounded-lg border-stone-700 bg-chrome px-2 py-1 text-xs"><option value="auto">Auto Detect</option><option value="ja">Japanese</option><option value="my">Burmese</option><option value="en">English</option></select>
+                    {activeTranscript && <button type="button" onClick={() => { setTranscriptDraft(serializeTranscriptForEditing(activeTranscript.sentences)); setTranscriptLanguage(activeTranscript.language === 'en' ? 'en' : activeTranscript.language === 'my' ? 'my' : 'ja'); setShowTranscriptImport(true); setEditingTranscript(true); }} className="rounded-lg border-stone-700 px-3 py-1 text-xs hover:bg-chrome-2">Edit Transcript</button>}
+                    <button type="button" onClick={() => { setEditingTranscript(false); setShowTranscriptImport((v) => !v); }} className="rounded-lg border-stone-700 px-3 py-1 text-xs hover:bg-chrome-2">{showTranscriptImport ? 'Close' : 'Paste Text'}</button>
+                    <button type="button" onClick={handleOpenSubtitlePicker} className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Upload SRT/VTT</button>
+                    <GeminiProcessButton
+                      disabled={!canProcessGemini}
+                      isProcessing={geminiPasteBusy || isSavingGeminiPaste}
+                      onClick={() => void handleProcessPasteWithGemini()}
+                    />
+                  </div>
+                </div>
+                {geminiPasteBusy && geminiPasteProgress && (
+                <div className="mt-2 text-xs text-text-muted">{geminiPasteProgress}</div>
+              )}
+              {showTranscriptImport && <div className="mt-3 space-y-2">{subtitleTransfer && <div className="rounded-lg border-accent/40 bg-accent/10 px-3 py-2 text-accent">{subtitleTransfer.fileName} received · timestamps will be preserved.</div>}<textarea aria-label="Transcript text" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} placeholder="Paste or edit transcript text here…" className="min-h-24 w-full rounded-lg border-stone-700 bg-chrome p-3 text-sm"/>{editingTranscript && activeTranscript && !subtitleTransfer && <button type="button" disabled={isRegeneratingHiragana} onClick={() => void handleRegenerateDraftHiragana()} className="rounded-lg border-accent/40 px-3 py-2 text-xs font-semibold text-accent disabled:opacity-50">{isRegeneratingHiragana ? 'Generating readings?' : 'Regenerate all Hiragana'}</button>}<div className="flex items-center justify-between gap-2"><span className="text-xs text-stone-400">{transcriptDraft.length.toLocaleString()} characters {subtitleTransfer ? '· timestamped subtitle' : '· timestamps unavailable'}</span>{subtitleTransfer ? <button type="button" disabled={!transcriptDraft.trim() || isSavingSubtitleTransfer} onClick={() => { if (activeTranscript && !transferConflict) setTransferConflict(true); else void saveSubtitleTransfer(false); }} className="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white dark:text-stone-950 disabled:opacity-50">Review and Save</button> : <button type="button" disabled={!transcriptDraft.trim()} onClick={() => { const source = { name: 'manual.txt', size: transcriptDraft.length, text: async () => transcriptDraft }; void importSubtitleFileForMaterial(activeMaterial.id, source, transcriptLanguage === 'my' ? 'auto' : transcriptLanguage).then((ok) => { if (ok) setShowTranscriptImport(false); }); }} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent disabled:opacity-50">Import and Save</button>}</div>{transferConflict && <div className="flex flex-wrap items-center gap-2 rounded-lg border-accent/40 bg-accent/10 p-3 text-xs"><span className="mr-auto">This item already has a transcript. Replace it or save this transfer as a separate Listening item?</span><button type="button" onClick={() => void saveSubtitleTransfer(false)} className="rounded-md bg-accent px-3 py-2 font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Replace transcript</button><button type="button" onClick={() => void saveSubtitleTransfer(true)} className="rounded-md bg-accent px-3 py-2 font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Save as new item</button><button type="button" onClick={() => setTransferConflict(false)} className="rounded-md border-stone-600 px-3 py-2">Cancel</button></div>}</div>}
+              </section>
+
+              {geminiPasteError && !geminiPasteResult && (
+                <div className="mt-3 rounded-lg border-danger/40 bg-danger-soft p-3">
+                  <span className="text-xs text-danger">{geminiPasteError}</span>
+                </div>
+              )}
+
+              {geminiPasteResult && (
+                <div className="mt-3 rounded-lg border-accent/40 bg-accent/10 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-accent">
+                      Gemini · {geminiPasteResult.language.toUpperCase()} ·{' '}
+                      {geminiPasteResult.sentences.length} sentences
+                    </span>
+                    {geminiPasteError && (
+                      <span className="text-xs text-danger">{geminiPasteError}</span>
+                    )}
+                  </div>
+                  <div className="max-h-48 overflow-y-auto rounded-lg bg-chrome p-2 text-xs space-y-1">
+                    {geminiPasteResult.sentences.map((s) => (
+                      <div key={s.sentenceId} className="flex flex-wrap gap-1.5">
+                        <span className="font-jp text-text">{s.japanese}</span>
+                        {s.hiragana && (
+                          <span className="font-jp text-accent-strong">{s.hiragana}</span>
+                        )}
+                        {s.burmese && (
+                          <span className="font-mm text-text-muted">{s.burmese}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isSavingGeminiPaste}
+                      onClick={handleSaveGeminiPaste}
+                      className="min-h-[34px] rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
+                    >
+                      Save as Transcript
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGeminiPasteResult(null);
+                        setGeminiPasteError(null);
+                      }}
+                      className="min-h-[34px] rounded-lg border-stone-700 px-3 py-1 text-xs font-semibold text-text hover:bg-chrome-2"
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              )}
+              {/* Hidden Subtitle File Input (.srt / .vtt / .txt) */}
+              <input
+                ref={subtitleInputRef}
+                type="file"
+                accept=".srt,.vtt,.txt,text/plain,text/vtt,application/x-subrip"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file && activeMaterial) {
+                    void importSubtitleFileForMaterial(activeMaterial.id, file, transcriptLanguage === 'my' ? 'auto' : transcriptLanguage);
+                  }
+                  e.currentTarget.value = '';
+                }}
+              />
+
+    </>
+  ) : null;
 
   if (detailPlayerOpen && activeMaterial?.sourceType === 'youtube' && youtubeVideoId) {
     return (
@@ -673,6 +935,7 @@ export function ListeningStudio() {
           playerRef={ytPlayerRef}
           onBack={() => setDetailPlayerOpen(false)}
           onReady={() => {
+            setYoutubePlayerReady(true);
             if (restoredPositionMaterialRef.current !== activeMaterial.id) {
               restoredPositionMaterialRef.current = activeMaterial.id;
               const resumePos = activeMaterial.lastPlayedPosition || 0;
@@ -700,6 +963,7 @@ export function ListeningStudio() {
           onPlayStateChange={setIsPlaying}
           onSeek={seekTo}
           onSentenceClick={handleSentenceClick}
+          transcriptInput={transcriptInput}
         />
       </div>
     );
@@ -873,6 +1137,7 @@ export function ListeningStudio() {
                     playbackRate={playbackRate}
                     className=""
                       onReady={() => {
+                        setYoutubePlayerReady(true);
                         if (restoredPositionMaterialRef.current !== activeMaterial.id) {
                           restoredPositionMaterialRef.current = activeMaterial.id;
                           const resumePos = activeMaterial.lastPlayedPosition || 0;
@@ -1317,80 +1582,7 @@ export function ListeningStudio() {
             </div>
           ) : (
             <>
-              <section className="shrink-0 rounded-xl border-stone-800 bg-chrome p-3 text-stone-100">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold">Transcript input</h2>
-                  <div className="flex gap-2">
-                    <select aria-label="Transcript language" value={transcriptLanguage} onChange={(e) => setTranscriptLanguage(e.target.value as 'auto'|'ja'|'my'|'en')} className="rounded-lg border-stone-700 bg-chrome px-2 py-1 text-xs"><option value="auto">Auto Detect</option><option value="ja">Japanese</option><option value="my">Burmese</option><option value="en">English</option></select>
-                    {activeTranscript && <button type="button" onClick={() => { setTranscriptDraft(serializeTranscriptForEditing(activeTranscript.sentences)); setTranscriptLanguage(activeTranscript.language === 'en' ? 'en' : activeTranscript.language === 'my' ? 'my' : 'ja'); setShowTranscriptImport(true); setEditingTranscript(true); }} className="rounded-lg border-stone-700 px-3 py-1 text-xs hover:bg-chrome-2">Edit Transcript</button>}
-                    <button type="button" onClick={() => { setEditingTranscript(false); setShowTranscriptImport((v) => !v); }} className="rounded-lg border-stone-700 px-3 py-1 text-xs hover:bg-chrome-2">{showTranscriptImport ? 'Close' : 'Paste Text'}</button>
-                    <button type="button" onClick={handleOpenSubtitlePicker} className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Upload SRT/VTT</button>
-                    {activeMaterial && !geminiPasteResult && <button type="button" disabled={geminiPasteBusy || !transcriptDraft.trim()} onClick={handleProcessPasteWithGemini} className={`rounded-lg border-stone-700 px-3 py-1 text-xs font-semibold ${geminiPasteBusy ? 'bg-chrome-2 text-text-muted' : 'bg-accent hover:bg-accent-strong text-on-accent'}`}>{geminiPasteBusy ? 'Processing…' : 'Process with Gemini'}</button>}
-                  </div>
-                </div>
-                {showTranscriptImport && <div className="mt-3 space-y-2">{subtitleTransfer && <div className="rounded-lg border-accent/40 bg-accent/10 px-3 py-2 text-accent">{subtitleTransfer.fileName} received · timestamps will be preserved.</div>}<textarea aria-label="Transcript text" value={transcriptDraft} onChange={(e) => setTranscriptDraft(e.target.value)} placeholder="Paste or edit transcript text here…" className="min-h-24 w-full rounded-lg border-stone-700 bg-chrome p-3 text-sm"/>{editingTranscript && activeTranscript && !subtitleTransfer && <button type="button" disabled={isRegeneratingHiragana} onClick={() => void handleRegenerateDraftHiragana()} className="rounded-lg border-accent/40 px-3 py-2 text-xs font-semibold text-accent disabled:opacity-50">{isRegeneratingHiragana ? 'Generating readings?' : 'Regenerate all Hiragana'}</button>}<div className="flex items-center justify-between gap-2"><span className="text-xs text-stone-400">{transcriptDraft.length.toLocaleString()} characters {subtitleTransfer ? '· timestamped subtitle' : '· timestamps unavailable'}</span>{subtitleTransfer ? <button type="button" disabled={!transcriptDraft.trim() || isSavingSubtitleTransfer} onClick={() => { if (activeTranscript && !transferConflict) setTransferConflict(true); else void saveSubtitleTransfer(false); }} className="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white dark:text-stone-950 disabled:opacity-50">Review and Save</button> : <button type="button" disabled={!transcriptDraft.trim()} onClick={() => { const source = { name: 'manual.txt', size: transcriptDraft.length, text: async () => transcriptDraft }; void importSubtitleFileForMaterial(activeMaterial.id, source, transcriptLanguage === 'my' ? 'auto' : transcriptLanguage).then((ok) => { if (ok) setShowTranscriptImport(false); }); }} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent disabled:opacity-50">Import and Save</button>}</div>{transferConflict && <div className="flex flex-wrap items-center gap-2 rounded-lg border-accent/40 bg-accent/10 p-3 text-xs"><span className="mr-auto">This item already has a transcript. Replace it or save this transfer as a separate Listening item?</span><button type="button" onClick={() => void saveSubtitleTransfer(false)} className="rounded-md bg-accent px-3 py-2 font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Replace transcript</button><button type="button" onClick={() => void saveSubtitleTransfer(true)} className="rounded-md bg-accent px-3 py-2 font-semibold text-on-accent hover:bg-accent-strong hover:text-white dark:hover:text-on-accent">Save as new item</button><button type="button" onClick={() => setTransferConflict(false)} className="rounded-md border-stone-600 px-3 py-2">Cancel</button></div>}</div>}
-              </section>
-
-              {geminiPasteResult && (
-                <div className="mt-3 rounded-lg border-accent/40 bg-accent/10 p-3 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-accent">
-                      Gemini · {geminiPasteResult.language.toUpperCase()} ·{' '}
-                      {geminiPasteResult.sentences.length} sentences
-                    </span>
-                    {geminiPasteError && (
-                      <span className="text-xs text-danger">{geminiPasteError}</span>
-                    )}
-                  </div>
-                  <div className="max-h-48 overflow-y-auto rounded-lg bg-chrome p-2 text-xs space-y-1">
-                    {geminiPasteResult.sentences.map((s) => (
-                      <div key={s.sentenceId} className="flex flex-wrap gap-1.5">
-                        <span className="font-jp text-text">{s.japanese}</span>
-                        {s.hiragana && (
-                          <span className="font-jp text-accent-strong">{s.hiragana}</span>
-                        )}
-                        {s.burmese && (
-                          <span className="font-mm text-text-muted">{s.burmese}</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isSavingGeminiPaste}
-                      onClick={handleSaveGeminiPaste}
-                      className="min-h-[34px] rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
-                    >
-                      Save as Transcript
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGeminiPasteResult(null);
-                        setGeminiPasteError(null);
-                      }}
-                      className="min-h-[34px] rounded-lg border-stone-700 px-3 py-1 text-xs font-semibold text-text hover:bg-chrome-2"
-                    >
-                      Discard
-                    </button>
-                  </div>
-                </div>
-              )}
-              {/* Hidden Subtitle File Input (.srt / .vtt / .txt) */}
-              <input
-                ref={subtitleInputRef}
-                type="file"
-                accept=".srt,.vtt,.txt,text/plain,text/vtt,application/x-subrip"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file && activeMaterial) {
-                    void importSubtitleFileForMaterial(activeMaterial.id, file, transcriptLanguage === 'my' ? 'auto' : transcriptLanguage);
-                  }
-                  e.currentTarget.value = '';
-                }}
-              />
+              {transcriptInput}
 
               {/* Browser Storage Quota Notice */}
               {activeMaterial.storageWarning && (

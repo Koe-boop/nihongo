@@ -2,6 +2,61 @@ import { ChunkProgressStats, ChunkStatusSummary, TranscriptProcessingStage } fro
 import { getApiUrl } from '../utils/apiConfig';
 import { parseYouTubeUrl } from '../utils/format';
 
+/**
+ * Throws for a non-OK HTTP response, reading the body at most once and
+ * preserving the backend's message when available: JSON `{ "error": ... }`,
+ * NDJSON `{ "stage": "failed", "error": ... }` lines, or plain text
+ * (e.g. a dev-server 404 page). Falls back to the HTTP status otherwise.
+ * Aborts are re-thrown unchanged so cancellation behavior is preserved.
+ */
+async function throwHttpResponseError(
+  response: Response,
+  fallbackMessage: string,
+  signal?: AbortSignal
+): Promise<never> {
+  let raw = '';
+  try {
+    raw = (await response.text()).trim();
+  } catch (err) {
+    if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw err;
+    }
+    // Body unreadable; fall back to the HTTP status below.
+  }
+  let message = '';
+  const pickError = (value: unknown): string => {
+    if (!value || typeof value !== 'object') return '';
+    const err = (value as { error?: unknown }).error;
+    return typeof err === 'string' ? err : '';
+  };
+  if (raw) {
+    try {
+      message = pickError(JSON.parse(raw));
+    } catch {
+      for (const line of raw.split('\n')) {
+        const trimmedLine = line.trim();
+        if (!trimmedLine) continue;
+        try {
+          message = pickError(JSON.parse(trimmedLine)) || message;
+        } catch {
+          // Non-JSON line (e.g. HTML error page); keep scanning.
+        }
+      }
+    }
+    if (!message) {
+      // JSON/NDJSON bodies without an error field get a clear status message;
+      // plain text (e.g. proxy 404 pages) is surfaced as-is.
+      const looksJson = raw.startsWith('{') || raw.startsWith('[');
+      message = looksJson
+        ? `${fallbackMessage} (HTTP ${response.status}).`
+        : raw.length > 300
+          ? `${raw.slice(0, 300)}...`
+          : raw;
+    }
+  }
+  throw new Error(message || `${fallbackMessage} (HTTP ${response.status}).`);
+}
+
 export interface TranscribedSentencePayload {
   id?: string;
   sentenceId: string;
@@ -178,8 +233,8 @@ export async function prepareVideoTranscriptionJob(
     }),
   });
 
-  if (!response.ok && !response.body) {
-    throw new Error(`Audio preparation failed (HTTP ${response.status}).`);
+  if (!response.ok) {
+    await throwHttpResponseError(response, 'Audio preparation failed', signal);
   }
 
   const reader = response.body?.getReader();
@@ -357,8 +412,8 @@ export async function runLargeVideoTranscriptionJob(
     }),
   });
 
-  if (!response.ok && !response.body) {
-    throw new Error(`Video transcription job failed (HTTP ${response.status}).`);
+  if (!response.ok) {
+    await throwHttpResponseError(response, 'Video transcription job failed', signal);
   }
 
   const reader = response.body?.getReader();
@@ -462,8 +517,8 @@ export async function transcribeMediaFile(
     signal,
   });
 
-  if (!response.ok && !response.body) {
-    throw new Error(`Transcription request failed (HTTP ${response.status}).`);
+  if (!response.ok) {
+    await throwHttpResponseError(response, 'Transcription request failed', signal);
   }
 
   const reader = response.body?.getReader();
@@ -692,6 +747,370 @@ export async function transcribeText(
     language: data.language ?? "mixed",
     sentences: data.sentences,
   };
+}
+
+export class YouTubeGeminiRequestError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(code: string, message: string, status = 400) {
+    super(message);
+    this.name = 'YouTubeGeminiRequestError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface TranscribeYouTubeGeminiInput {
+  videoUrl?: string;
+  videoId?: string;
+  metadata?: { title?: string };
+}
+
+export interface TranscribeYouTubeGeminiOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  fetchFn?: (path: string, init?: RequestInit) => Promise<Response>;
+}
+
+function isYouTubeGeminiRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function youtubeGeminiErrorMessage(status: number, code?: string): string {
+  switch (code) {
+    case 'INVALID_YOUTUBE_URL':
+    case 'MISSING_VIDEO_ID':
+    case 'VIDEO_ID_MISMATCH':
+      return 'Invalid YouTube URL or video ID.';
+    case 'INVALID_METADATA':
+      return 'Invalid YouTube transcription request payload.';
+    case 'GEMINI_INTERACTIONS_UNAVAILABLE':
+      return 'Gemini video transcription is not available on this server yet.';
+    case 'INCOMPLETE_GEMINI_INTERACTION':
+    case 'INCOMPLETE_TRANSCRIPT':
+      return 'Gemini did not finish the video transcript. Please try again.';
+    case 'GEMINI_INTERACTION_FAILED':
+      return 'Gemini could not complete this video transcript. Please try again later.';
+    case 'GEMINI_LOCATION_UNSUPPORTED':
+      return 'Gemini video processing is not available from this server region.';
+    case 'GEMINI_AUTHENTICATION_FAILED':
+      return 'Gemini authentication failed on the server.';
+    case 'GEMINI_PERMISSION_DENIED':
+      return 'Gemini denied permission for this request.';
+    case 'GEMINI_QUOTA_EXCEEDED':
+      return 'Gemini API quota or rate limit was reached. Please try again later.';
+    case 'YOUTUBE_VIDEO_UNAVAILABLE':
+      return 'This YouTube video is unavailable to Gemini.';
+    case 'YOUTUBE_VIDEO_ACCESS_DENIED':
+      return 'Gemini is not allowed to access this YouTube video.';
+    case 'YOUTUBE_VIDEO_PROCESSING_FAILED':
+      return 'Gemini could not finish processing this YouTube video.';
+    case 'GEMINI_UNSUPPORTED_INPUT':
+      return 'Gemini does not support this video input.';
+    case 'GEMINI_INTERACTION_TIMEOUT':
+      return 'Gemini video processing timed out. Please try again.';
+    case 'GEMINI_UNKNOWN_ERROR':
+      return 'Gemini returned an unexpected error.';
+    case 'VIDEO_ACCESS_RESTRICTED':
+      return 'Gemini cannot access this YouTube video. It may be private, unlisted, region-restricted, or age-restricted.';
+    case 'EMPTY_MEDIA':
+      return 'No media file was selected.';
+    case 'UNSUPPORTED_MEDIA_TYPE':
+      return 'Unsupported media type. Upload MP3, M4A, WAV, OGG, FLAC, WEBM, or MP4.';
+    case 'GEMINI_MEDIA_UPLOAD_FAILED':
+      return 'Gemini could not process the uploaded media file. Please try another file.';
+    case 'GEMINI_FILES_UNAVAILABLE':
+      return 'The media upload service is temporarily unavailable. Please try again later.';
+    case 'REQUEST_TOO_LARGE':
+      return 'YouTube transcription request is too large.';
+    case 'VIDEO_INPUT_UNSUPPORTED':
+      return 'Gemini could not access this YouTube video. Make sure it is public and try again.';
+    case 'UNAUTHENTICATED':
+    case 'SESSION_INVALID':
+    case 'SESSION_EXPIRED':
+      return 'Authentication is required. Please sign in again.';
+    case 'GEMINI_AUTH_FAILED':
+    case 'GEMINI_AUTH_ERROR':
+      return 'Gemini is not authorized to process video requests on this server.';
+    case 'RATE_LIMITED':
+    case 'GEMINI_RATE_LIMITED':
+      return 'Gemini API rate limit or quota reached. Please try again later.';
+    case 'GEMINI_MODEL_UNAVAILABLE':
+    case 'GEMINI_MODEL_NOT_FOUND':
+      return 'Gemini model is temporarily unavailable. Please try again later.';
+    case 'GEMINI_NETWORK_ERROR':
+      return 'Could not reach Gemini. Please try again.';
+    case 'GEMINI_TIMEOUT':
+      return 'YouTube transcript processing timed out. Please try again.';
+    case 'INVALID_GEMINI_RESPONSE':
+    case 'INVALID_TIMESTAMPS':
+      return 'Gemini returned an invalid transcript response.';
+    case 'EMPTY_TRANSCRIPT':
+      return 'Gemini returned no transcript sentences for this video.';
+  }
+  if (status === 400 || status === 422) return 'Invalid YouTube transcription request.';
+  if (status === 401 || status === 403) return 'Authentication is required. Please sign in again.';
+  if (status === 429) return 'Gemini API rate limit or quota reached. Please try again later.';
+  if (status === 503) return 'Gemini is temporarily unavailable. Please try again later.';
+  if (status === 504) return 'YouTube transcript processing timed out. Please try again.';
+  if (status >= 500) return 'YouTube Gemini processing is temporarily unavailable.';
+  return 'YouTube Gemini processing failed.';
+}
+
+function validateYouTubeGeminiResponse(
+  data: unknown,
+  expected: { videoId: string; canonicalUrl: string },
+): TranscribeTextResult & { videoId: string; canonicalUrl: string } {
+  if (
+    !isYouTubeGeminiRecord(data) ||
+    data.videoId !== expected.videoId ||
+    data.canonicalUrl !== expected.canonicalUrl ||
+    (data.language !== 'ja' && data.language !== 'en' && data.language !== 'my' && data.language !== 'mixed') ||
+    !Array.isArray(data.sentences) ||
+    data.sentences.length === 0
+  ) {
+    throw new YouTubeGeminiRequestError(
+      'INVALID_GEMINI_RESPONSE',
+      'Gemini returned an invalid transcript response.',
+      502,
+    );
+  }
+
+  for (const sentence of data.sentences) {
+    if (
+      !isYouTubeGeminiRecord(sentence) ||
+      typeof sentence.sentenceId !== 'string' ||
+      typeof sentence.originalText !== 'string' ||
+      typeof sentence.japanese !== 'string' ||
+      typeof sentence.hiragana !== 'string' ||
+      typeof sentence.burmese !== 'string' ||
+      (sentence.language !== 'ja' && sentence.language !== 'en' && sentence.language !== 'my') ||
+      typeof sentence.startTime !== 'number' ||
+      typeof sentence.endTime !== 'number' ||
+      !Number.isFinite(sentence.startTime) ||
+      !Number.isFinite(sentence.endTime) ||
+      sentence.startTime < 0 ||
+      sentence.endTime < sentence.startTime
+    ) {
+      throw new YouTubeGeminiRequestError(
+        'INVALID_GEMINI_RESPONSE',
+        'Gemini returned an invalid transcript response.',
+        502,
+      );
+    }
+  }
+
+  return data as unknown as TranscribeTextResult & { videoId: string; canonicalUrl: string };
+}
+
+export async function transcribeYouTubeWithGemini(
+  input: TranscribeYouTubeGeminiInput,
+  options: TranscribeYouTubeGeminiOptions = {},
+): Promise<TranscribeTextResult & { videoId: string; canonicalUrl: string }> {
+  if (!isYouTubeGeminiRecord(input)) {
+    throw new YouTubeGeminiRequestError('INVALID_REQUEST', 'Request body must be a JSON object.');
+  }
+  const rawUrl = input.videoUrl;
+  const rawId = input.videoId;
+  if (rawUrl !== undefined && typeof rawUrl !== 'string') {
+    throw new YouTubeGeminiRequestError('INVALID_YOUTUBE_URL', 'Invalid YouTube URL.');
+  }
+  if (rawId !== undefined && typeof rawId !== 'string') {
+    throw new YouTubeGeminiRequestError('MISSING_VIDEO_ID', 'A valid YouTube URL or video ID is required.');
+  }
+
+  const candidateUrl = rawUrl?.trim() ||
+    (rawId?.trim() ? `https://www.youtube.com/watch?v=${rawId.trim()}` : '');
+  const parsed = parseYouTubeUrl(candidateUrl);
+  if (!parsed.valid || !parsed.videoId || !parsed.canonicalUrl) {
+    const code = !rawUrl?.trim() && !rawId?.trim() ? 'MISSING_VIDEO_ID' : 'INVALID_YOUTUBE_URL';
+    throw new YouTubeGeminiRequestError(
+      code,
+      code === 'MISSING_VIDEO_ID'
+        ? 'A valid YouTube URL or video ID is required.'
+        : 'Invalid YouTube URL.',
+    );
+  }
+  if (rawId?.trim() && rawId.trim() !== parsed.videoId) {
+    throw new YouTubeGeminiRequestError('VIDEO_ID_MISMATCH', 'YouTube videoId does not match videoUrl.');
+  }
+  const expected = { videoId: parsed.videoId, canonicalUrl: parsed.canonicalUrl };
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => controller.abort();
+  if (options.signal?.aborted) throw new YouTubeGeminiRequestError('REQUEST_CANCELLED', 'Request cancelled.', 499);
+  options.signal?.addEventListener('abort', onCallerAbort, { once: true });
+  const timeoutMs = Number.isFinite(options.timeoutMs) && (options.timeoutMs ?? 0) > 0
+    ? options.timeoutMs!
+    : 130_000;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const requestFetch: NonNullable<TranscribeYouTubeGeminiOptions['fetchFn']> = options.fetchFn ??
+    ((path, init) => fetch(getApiUrl(path), { ...init, credentials: 'include' }));
+
+  let response: Response;
+  try {
+    response = await requestFetch('/api/listening-studio/youtube/transcribe', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'NihongoStudio',
+      },
+      body: JSON.stringify({
+        videoUrl: expected.canonicalUrl,
+        videoId: expected.videoId,
+        metadata: input.metadata,
+      }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw new YouTubeGeminiRequestError('REQUEST_CANCELLED', 'Request cancelled.', 499);
+    }
+    if (timedOut || (error instanceof Error && error.name === 'AbortError')) {
+      throw new YouTubeGeminiRequestError('GEMINI_TIMEOUT', 'YouTube transcript processing timed out. Please try again.', 504);
+    }
+    throw new YouTubeGeminiRequestError('GEMINI_NETWORK_ERROR', 'Could not reach YouTube transcript service. Please try again.', 503);
+  } finally {
+    clearTimeout(timeoutId);
+    options.signal?.removeEventListener('abort', onCallerAbort);
+  }
+
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  const responseCode = isYouTubeGeminiRecord(data)
+    ? (typeof data.classification === 'string'
+      ? data.classification
+      : typeof data.code === 'string' ? data.code : undefined)
+    : undefined;
+  if (!response.ok) {
+    throw new YouTubeGeminiRequestError(
+      responseCode ?? 'YOUTUBE_GEMINI_REQUEST_FAILED',
+      youtubeGeminiErrorMessage(response.status, responseCode),
+      response.status,
+    );
+  }
+  return validateYouTubeGeminiResponse(data, expected);
+}
+
+export const YOUTUBE_GEMINI_MEDIA_MAX_BYTES = 50 * 1024 * 1024;
+
+export interface TranscribeYouTubeMediaOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  fetchFn?: (path: string, init?: RequestInit) => Promise<Response>;
+}
+
+// User-authorized media upload fallback for YouTube videos without captions.
+// The media bytes come from the user's own file; the YouTube URL is only
+// identifying metadata and is never sent to Gemini as a fileUri.
+export async function transcribeYouTubeMediaWithGemini(
+  media: Blob,
+  fileName: string,
+  mimeType: string,
+  durationSeconds: number,
+  input: { videoUrl: string; videoId: string; metadata?: { title?: string } },
+  options: TranscribeYouTubeMediaOptions = {},
+): Promise<TranscribeTextResult & { videoId: string; canonicalUrl: string }> {
+  if (!media || media.size === 0) {
+    throw new YouTubeGeminiRequestError('EMPTY_MEDIA', 'No media file was selected.', 400);
+  }
+  if (media.size > YOUTUBE_GEMINI_MEDIA_MAX_BYTES) {
+    throw new YouTubeGeminiRequestError('REQUEST_TOO_LARGE', 'The media file exceeds the 50 MB upload limit.', 413);
+  }
+  const looksSupported =
+    /^(audio|video)\//.test(mimeType) ||
+    /\.(mp3|m4a|wav|ogg|flac|webm|mp4|mov|mkv|avi)$/i.test(fileName);
+  if (!looksSupported) {
+    throw new YouTubeGeminiRequestError(
+      'UNSUPPORTED_MEDIA_TYPE',
+      'Unsupported media type. Upload MP3, M4A, WAV, OGG, FLAC, WEBM, or MP4.',
+      400,
+    );
+  }
+
+  const candidateUrl = input.videoUrl?.trim() ||
+    (input.videoId?.trim() ? `https://www.youtube.com/watch?v=${input.videoId.trim()}` : '');
+  const parsed = parseYouTubeUrl(candidateUrl);
+  if (!parsed.valid || !parsed.videoId || !parsed.canonicalUrl) {
+    throw new YouTubeGeminiRequestError('INVALID_YOUTUBE_URL', 'Invalid YouTube URL.', 400);
+  }
+  if (input.videoId?.trim() && input.videoId.trim() !== parsed.videoId) {
+    throw new YouTubeGeminiRequestError('VIDEO_ID_MISMATCH', 'YouTube videoId does not match videoUrl.', 400);
+  }
+  const expected = { videoId: parsed.videoId, canonicalUrl: parsed.canonicalUrl };
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => controller.abort();
+  if (options.signal?.aborted) throw new YouTubeGeminiRequestError('REQUEST_CANCELLED', 'Request cancelled.', 499);
+  options.signal?.addEventListener('abort', onCallerAbort, { once: true });
+  const timeoutMs = Number.isFinite(options.timeoutMs) && (options.timeoutMs ?? 0) > 0
+    ? options.timeoutMs!
+    : 300_000;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const requestFetch: NonNullable<TranscribeYouTubeMediaOptions['fetchFn']> = options.fetchFn ??
+    ((path, init) => fetch(getApiUrl(path), { ...init, credentials: 'include' }));
+
+  let response: Response;
+  try {
+    response = await requestFetch('/api/listening-studio/youtube/transcribe-media', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Requested-With': 'NihongoStudio',
+        'x-file-name': encodeURIComponent(fileName),
+        'x-mime-type': mimeType || 'application/octet-stream',
+        'x-duration-seconds': String(durationSeconds || 0),
+        'x-video-url': encodeURIComponent(expected.canonicalUrl),
+        'x-video-id': parsed.videoId,
+        ...(input.metadata?.title ? { 'x-video-title': encodeURIComponent(input.metadata.title) } : {}),
+      },
+      body: media,
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw new YouTubeGeminiRequestError('REQUEST_CANCELLED', 'Request cancelled.', 499);
+    }
+    if (timedOut || (error instanceof Error && error.name === 'AbortError')) {
+      throw new YouTubeGeminiRequestError('GEMINI_TIMEOUT', 'YouTube transcript processing timed out. Please try again.', 504);
+    }
+    throw new YouTubeGeminiRequestError('GEMINI_NETWORK_ERROR', 'Could not reach YouTube transcript service. Please try again.', 503);
+  } finally {
+    clearTimeout(timeoutId);
+    options.signal?.removeEventListener('abort', onCallerAbort);
+  }
+
+  let data: unknown = null;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
+  const responseCode = isYouTubeGeminiRecord(data)
+    ? (typeof data.classification === 'string'
+      ? data.classification
+      : typeof data.code === 'string' ? data.code : undefined)
+    : undefined;
+  if (!response.ok) {
+    throw new YouTubeGeminiRequestError(
+      responseCode ?? 'YOUTUBE_GEMINI_REQUEST_FAILED',
+      youtubeGeminiErrorMessage(response.status, responseCode),
+      response.status,
+    );
+  }
+  return validateYouTubeGeminiResponse(data, expected);
 }
 
 export async function enrichSubtitleSentences(

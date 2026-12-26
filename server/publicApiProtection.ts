@@ -9,7 +9,8 @@ type PublicApiBucket =
   | "uploads"
   | "upload-chunks"
   | "media-access"
-  | "jobs";
+  | "jobs"
+  | "youtube-gemini";
 
 type PublicApiProtectionOptions = Partial<
   Record<PublicApiBucket, { windowMs: number; maxAttempts: number }>
@@ -40,6 +41,9 @@ const DEFAULT_LIMITS: Record<
   "upload-chunks": { windowMs: 60_000, maxAttempts: 180 },
   "media-access": { windowMs: 60_000, maxAttempts: 120 },
   jobs: { windowMs: 60_000, maxAttempts: 20 },
+  // Guest-accessible Gemini endpoint: stricter per-IP budget than the shared
+  // "ai" bucket because each request can trigger paid provider calls.
+  "youtube-gemini": { windowMs: 60_000, maxAttempts: 10 },
 };
 
 function bucketForRequest(req: Request): PublicApiBucket | null {
@@ -65,6 +69,15 @@ function bucketForRequest(req: Request): PublicApiBucket | null {
   }
   if (method === "POST" && path.startsWith("/jobs/")) {
     return "jobs";
+  }
+  if (
+    method === "POST" &&
+    [
+      "/listening-studio/youtube/transcribe",
+      "/listening-studio/youtube/transcribe-media",
+    ].includes(path)
+  ) {
+    return "youtube-gemini";
   }
   if (
     (method === "POST" &&

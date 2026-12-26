@@ -17,7 +17,6 @@ import {
   sanitizeUrlForLogging,
 } from "./server/productionConfig.ts";
 import { createAuthRouters } from "./server/auth/authRoutes.ts";
-import { createRequireAuthMiddleware } from "./server/auth/authMiddleware.ts";
 import { hashSessionToken } from "./server/auth/crypto.ts";
 import { buildContentSecurityPolicyReportOnly } from "./server/securityHeaders.ts";
 import { publicLivenessHandler } from "./server/health.ts";
@@ -76,6 +75,9 @@ import {
   TranscriptTextError,
   transcribeText,
 } from "./server/transcriptTextService.ts";
+import { transcribeYouTubeVideoWithGemini, transcribeYouTubeMediaWithGemini } from "./server/youtubeGeminiService.ts";
+import { createYouTubeGeminiRouter } from "./server/youtubeGeminiRoutes.ts";
+import { createYouTubeGeminiMediaRouter } from "./server/youtubeGeminiMediaRoutes.ts";
 import { SubtitleTranslationService } from "./server/subtitleTranslationService.ts";
 import { createSubtitleTranslationRouter } from "./server/subtitleTranslationRoutes.ts";
 import {
@@ -967,6 +969,29 @@ async function startServer() {
         req.off("aborted", abort);
       }
     },
+  );
+
+  // Direct public YouTube URL -> Gemini Interactions timestamped transcript.
+  // Guest-accessible endpoint: no session required. Abuse is contained by the
+  // dedicated "youtube-gemini" IP rate-limit bucket in publicApiProtection and
+  // the request-size/caption limits enforced by the router and service.
+  app.use(
+    createYouTubeGeminiRouter({
+      transcribe: transcribeYouTubeVideoWithGemini,
+      diagnostic: (diagnostic) => {
+        console.warn(`[gemini-youtube-diagnostic] ${JSON.stringify(diagnostic)}`);
+      },
+    }),
+  );
+
+  // User-authorized media upload fallback for YouTube videos without captions.
+  // Guest-accessible like the captions endpoint and protected by the same
+  // dedicated "youtube-gemini" IP rate-limit bucket and size limits.
+  app.use(
+    createYouTubeGeminiMediaRouter({
+      transcribe: transcribeYouTubeMediaWithGemini,
+      tempDir: runtimeConfig.mediaTempDir,
+    }),
   );
 
   // Multimodal Speaking Audio Pronunciation & Grammar Evaluation
