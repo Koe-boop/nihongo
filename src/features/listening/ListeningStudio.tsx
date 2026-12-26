@@ -1,6 +1,5 @@
 import {
   BookmarkPlus,
-  ArrowLeft,
   ExternalLink,
   FileAudio,
   FileText,
@@ -74,7 +73,6 @@ interface VideoDetailPlayerProps {
   currentTime: number;
   playbackRate: number;
   playerRef: React.RefObject<YouTubePlayerHandle | null>;
-  onBack: () => void;
   onReady: () => void;
   onTimeUpdate: (time: number, duration: number, playing: boolean) => void;
   onPlayStateChange: (playing: boolean) => void;
@@ -85,7 +83,7 @@ interface VideoDetailPlayerProps {
 
 function VideoDetailPlayer({
   material, videoId, sentences, duration, currentTime, playbackRate, playerRef,
-  onBack, onReady, onTimeUpdate, onPlayStateChange, onSeek, onSentenceClick,
+  onReady, onTimeUpdate, onPlayStateChange, onSeek, onSentenceClick,
   transcriptInput,
 }: VideoDetailPlayerProps) {
   const rowsRef = useRef(new Map<string, HTMLButtonElement>());
@@ -105,10 +103,6 @@ function VideoDetailPlayer({
 
   return (
     <section className="h-full min-h-0 w-full flex flex-col overflow-hidden bg-surface text-text dark:bg-chrome dark:text-stone-100">
-      <header className="shrink-0 flex items-center gap-3 border-b border-line dark:border-stone-800 px-[max(12px,env(safe-area-inset-right))] py-[max(12px,env(safe-area-inset-top))] sm:px-5">
-        <button type="button" onClick={onBack} aria-label="Back to Listening Studio" className="min-h-11 min-w-11 rounded-xl border-line bg-surface hover:bg-surface-2 dark:border-stone-700 dark:bg-chrome dark:hover:bg-chrome-2 inline-flex items-center justify-center"><ArrowLeft className="w-5 h-5" /></button>
-        <div className="min-w-0"><p className="text-[11px] font-medium text-accent">YouTube Listening</p><h1 className="truncate text-sm sm:text-base font-semibold">{material.title}</h1></div>
-      </header>
       <div className="shrink-0 w-full max-w-4xl mx-auto px-2 py-2 sm:px-5 sm:py-4">
         <YouTubeSyncPlayer
           ref={playerRef}
@@ -933,7 +927,6 @@ export function ListeningStudio() {
           currentTime={currentTime}
           playbackRate={playbackRate}
           playerRef={ytPlayerRef}
-          onBack={() => setDetailPlayerOpen(false)}
           onReady={() => {
             setYoutubePlayerReady(true);
             if (restoredPositionMaterialRef.current !== activeMaterial.id) {
